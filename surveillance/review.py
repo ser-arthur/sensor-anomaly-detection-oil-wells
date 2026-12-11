@@ -25,11 +25,15 @@ Each sample is drawn once and kept, since the labels refer to it. The first,
 in review/sample.csv, was drawn with seed 2026 before the rules were changed in
 answer to its review. The second, in review/sample_round2.csv, was drawn with
 seed 2027 after those changes, from well-days the first doesn't use, to score
-the changed rules. Run from the repo root:
+the changed rules. The third, in review/sample_engineer.csv, is 40 items taken at
+random from the second, with seed 2028, for an engineer to label: the agents'
+labels on the same items show how far the agents agree with an engineer. Run
+from the repo root:
 
     python -m surveillance.review draw                 writes review/sample.csv, if it doesn't exist
     python -m surveillance.review draw2                writes review/sample_round2.csv, if it doesn't exist
-    python -m surveillance.review page                 writes output/blind_review.html for the first sample
+    python -m surveillance.review draw-engineer        writes review/sample_engineer.csv, if it doesn't exist
+    python -m surveillance.review page [SAMPLE]        writes output/blind_review.html for the first sample or SAMPLE
     python -m surveillance.review score FILE [SAMPLE]  scores a labels file, against the first sample or SAMPLE
 """
 
@@ -51,11 +55,14 @@ from surveillance.rules import ALLOCATED, REASONS, VALID
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_PATH = ROOT / "review" / "sample.csv"
 SAMPLE_2_PATH = ROOT / "review" / "sample_round2.csv"
+SAMPLE_ENGINEER_PATH = ROOT / "review" / "sample_engineer.csv"
 PAGE_PATH = ROOT / "output" / "blind_review.html"
 TEMPLATE_PATH = Path(__file__).resolve().parent / "review_page.html"
 
 SEED = 2026
 SEED_2 = 2027
+SEED_ENGINEER = 2028
+ENGINEER_ITEMS = 40
 CHANGED_DAYS = 50
 STEADY_DAYS = 30
 TABLE_DAYS = 7
@@ -378,9 +385,16 @@ def main(argv: list[str] | None = None) -> None:
         path.parent.mkdir(exist_ok=True)
         sample.drop(columns=["group"]).to_csv(path, index=False, date_format="%Y-%m-%d")
         print(f"{len(sample)} items written to {path}")
-    elif command == "page":
+    elif command == "draw-engineer":
+        if SAMPLE_ENGINEER_PATH.exists():
+            raise SystemExit(f"{SAMPLE_ENGINEER_PATH} exists. The labels refer to it, so it isn't drawn again.")
+        sample = read_sample(SAMPLE_2_PATH).sample(n=ENGINEER_ITEMS, random_state=SEED_ENGINEER)
+        sample.to_csv(SAMPLE_ENGINEER_PATH, index=False, date_format="%Y-%m-%d")
+        print(f"{len(sample)} items written to {SAMPLE_ENGINEER_PATH}")
+    elif command == "page" and len(args) in (1, 2):
+        sample = read_sample(Path(args[1])) if len(args) == 2 else read_sample()
         PAGE_PATH.parent.mkdir(exist_ok=True)
-        PAGE_PATH.write_text(page(read_sample(), trust.build()), encoding="utf-8")
+        PAGE_PATH.write_text(page(sample, trust.build()), encoding="utf-8")
         print(f"Page written to {PAGE_PATH}")
     elif command == "score" and len(args) in (2, 3):
         sample = read_sample(Path(args[2])) if len(args) == 3 else None

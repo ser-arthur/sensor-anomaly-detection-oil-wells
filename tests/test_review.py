@@ -170,3 +170,13 @@ def test_score_can_leave_out_studied_cases(table, sample):
     without = review.score(labels, table, sample, leave_out_studied=True)
     assert all_items["items"].sum() == 200
     assert without["items"].sum() == 168
+
+
+def test_the_engineer_sample_is_40_items_from_the_second_round():
+    engineer = review.read_sample(review.SAMPLE_ENGINEER_PATH)
+    second = review.read_sample(review.SAMPLE_2_PATH)
+    assert len(engineer) == 40 and engineer["item"].is_unique
+    merged = engineer.merge(second, on="item", suffixes=("", "_2"))
+    assert len(merged) == 40
+    for column in ["well", "date", "channel"]:
+        assert (merged[column] == merged[column + "_2"]).all()
