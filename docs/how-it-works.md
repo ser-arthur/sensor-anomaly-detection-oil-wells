@@ -1,10 +1,10 @@
 # How it works
 
-This document follows the project's reasoning in order: the data, the problem with it, what this version sets out to do, how it does it, and how we check that it works. The rule-by-rule detail, with counts and tests, is in [rules.md](rules.md).
+This document explains the project step by step, in the same order as the README: the data, the two aims, why faults in the data come first, the rules, how each reading is labelled, how the rules were validated, and the events layer. Each rule's thresholds, counts and tests are in [rules.md](rules.md).
 
 ## 1. The data
 
-Volve is an oil field in the Norwegian North Sea, operated by Statoil, now Equinor. It produced from February 2008 to September 2016, and in 2018 Equinor released its data to the public. This project uses the daily production file, `Volve production data.xlsx`, as Equinor published it in the Volve data village: one row per well per day for seven wells. The daily drilling reports from the same release serve as evidence, in section 8.
+Volve is an oil field in the Norwegian North Sea, operated by Statoil, now Equinor. It produced from February 2008 to September 2016, and in 2018 Equinor released its data to the public. This project uses the daily production file, `Volve production data.xlsx`, as Equinor published it in the Volve data village: one row per well per day for seven wells. The daily drilling reports from the same release serve as evidence, in section 7.
 
 | Well | Role |
 |---|---|
@@ -41,7 +41,7 @@ About the data:
 - **Well-day:** one well on one day. It holds 16 readings, one per channel.
 - **Data fault:** the number is wrong. The well was doing something, and the record doesn't describe it.
 - **Well event:** the number is right, and the well changed. Some events are planned, such as a shut-in, a choke change or a restart. Others aren't, such as water breaking through to a well.
-- **Abnormal behaviour:** a well event nobody planned. Finding these is the aim of a later phase.
+- **Abnormal behaviour:** a well event nobody planned. Finding these is the second aim.
 - **Anomaly:** anything unusual in the data. Every anomaly is either a data fault or a well event.
 - **Flag:** a rule's finding on a reading, with the reason for it.
 - **Role:** whether a well is a producer or a water injector on a given day. F-5 changed role in April 2016.
@@ -62,7 +62,13 @@ About the wells:
 - **Kill, and bullhead kill:** pumping fluid into a well so it can't flow. In a bullhead kill the fluid is pumped down the tubing from surface, pushing the well's own fluids back into the reservoir.
 - **Plugging:** sealing a well for good with cement at the end of its life. The Volve wells were plugged in 2016.
 
-## 3. The problem
+## 3. The two aims
+
+The project has two aims. The first is to find faults in the data itself: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. The second is to detect changes in how the wells behave, such as a pressure falling faster than expected or water arriving early.
+
+The first aim prepares the ground for the second. Its result is the whole record with every reading labelled, so that the search for changes in behaviour can work on the readings that can be trusted.
+
+## 4. Why faults come first
 
 An unusual number has two possible explanations: the record is wrong, or the well changed. The two can look alike.
 
@@ -75,62 +81,11 @@ Data faults come from four places:
 3. **Bookkeeping.** Volumes aren't measured well by well. The field's total is shared out between the wells, so a well's gas can be an estimate, and a volume can land on the wrong day.
 4. **Calculation.** A value worked out from a bad input inherits the problem. After F-12's downhole gauge failed in October 2010, it read zero for six years. From then on, the file's tubing pressure drop for F-12, downhole minus wellhead pressure, shows the wellhead pressure itself: zero minus the wellhead pressure, with the minus sign dropped. It looks like a real number, and it isn't.
 
-The faults have to be found first. Anything that looks for abnormal behaviour in the raw file finds broken gauges and bookkeeping before it finds anything about the wells. Equally, the faults must be found without treating real well events as faults, since those events are exactly what the later phase needs to see.
+The faults have to be found first. Anything that looks for abnormal behaviour in the raw file finds broken gauges and bookkeeping before it finds anything about the wells. Equally, the faults must be found without treating real well events as faults, since those events are exactly what the second aim looks for.
 
-## 4. What this version does
+## 5. The rules
 
-It gives every reading two labels: what the well was doing that day, and whether the reading can be used, with the reasons. Three principles follow from the problem:
-
-- **Nothing is deleted.** A reading that can't be used is labelled, and stays in the table with its reasons. Whoever uses the data decides what to do with it. Gas booked with a field-wide ratio, for example, says nothing about one well and is still right for the field's total.
-- **Well events stay usable.** A shut-in, a restart or a change of choke is never a fault in itself.
-- **Every label explains itself.** Each finding names the rule that made it.
-
-This version doesn't look for abnormal behaviour, and it doesn't replace bad readings with estimates. Both come later, and both depend on this step.
-
-## 5. Step 1: what the well was doing
-
-Each well-day gets one context:
-
-| Context | Meaning |
-|---|---|
-| `flowing` | Produced for the whole day |
-| `flowing_part` | Produced for part of the day |
-| `injecting` | Injected water for the whole day |
-| `injecting_part` | Injected water for part of the day |
-| `shut_in` | Zero hours on stream and no volume |
-| `before_start` | A row from before the well's first volume |
-| `empty_row` | A row with nothing recorded in it |
-| `no_row` | A date the file leaves out |
-
-The context comes from the record's own hours on stream and volumes. A full day is at least 23.5 hours, or 22.5 on the day the clocks go forward. When hours and volumes disagree, such as a volume booked against zero hours, the well counts as on stream for part of the day, and rule R9 flags the disagreement. A well's role, producer or injector, comes from the file's own column for it, `FLOW_KIND`.
-
-Shut-in days matter more than they might seem to. When a well stops flowing, its downhole pressure climbs back towards the pressure of the reservoir around it. A shut-in is the cleanest measurement the record holds of reservoir pressure, which shows how fast the field is being drained and whether water injection is holding the pressure up. While a producer flows, its downhole pressure sits below the reservoir pressure, by the drop needed to draw fluid into the well. Plotting shut-in pressures over time is standard practice in reservoir engineering, so a method that treated shut-in readings as suspect would throw away some of the most valuable data in the file.
-
-Other clues could confirm a shut-in: the choke closing, the wellhead cooling, the downhole pressure rising. They aren't used yet. When they are, they will act as checks on the context, flagging a day whose clues disagree with its hours and volumes. The context itself stays defined by hours and volumes: the extra clues will only raise a flag where they disagree, and never change a day's context.
-
-## 6. Step 2: whether a reading can be used
-
-Each reading gets one trust label:
-
-| Trust | Meaning | Reasons given |
-|---|---|---|
-| `valid` | Passes every rule for its channel | None needed |
-| `allocated` | A volume booked with a field-wide ratio: right for field totals, and only an estimate for the well | Yes |
-| `suspect` | Probably wrong | Yes |
-| `from_failed_input` | Calculated from a reading that failed, is suspect or is missing | Yes |
-| `failed` | The instrument gave no reading. The file still holds a number there, usually a zero | Yes |
-| `missing` | Nothing was recorded | None needed: there is no value |
-| `not_fitted` | The well has no such instrument in that role, such as a downhole gauge on the injectors, or a measured channel reads exactly zero on every day of the role, which no working instrument does | None needed |
-
-The table runs from most usable to least. Missing and not fitted come from whether a reading exists, before any rule runs, and no rule changes them. A reading with a value can collect several reasons: it takes the least usable trust among them, and all its reasons stay listed. Two reasons are notes, which explain a reading and leave it valid: R5 on readings from before a well first produced, and R6 on cold readings taken while fluid was pumped into a shut-in well.
-
-Trust belongs to each reading. A label for the whole day would throw information away: after F-12's gauge failed, its downhole readings are useless, while its wellhead pressure, choke and volumes are as good as before. A summary per day, such as which channels can be used, can be derived from the readings whenever it's needed.
-
-Across the record, 122,876 of the 149,866 readings with a value are valid, 12,363 allocated, 741 suspect, 2,469 calculated from a failed input, 5,215 failed, and 6,202 not fitted, from channels that read exactly zero for a whole role.
-
-## 7. The rules
-
-Each rule looks for one kind of data fault. They are grouped here by where the fault comes from.
+Each rule looks for one kind of data fault. They are grouped here by the four sources of faults above. The trust labels they give are explained in section 6.
 
 | Source | Rule | What it finds | Trust it gives |
 |---|---|---|---|
@@ -150,13 +105,64 @@ Each rule looks for one kind of data fault. They are grouped here by where the f
 
 Two findings from building them: R7 never flags a reading on its own in this file, since every one of its findings is also caught by R4 or R6. And a candidate R14, for a water cut that steps when a monthly allocation factor changes, found nothing and was dropped.
 
-An optional layer adds four more reasons, E1 to E4, from well events the crew recorded. It is off by default and described in [section 9](#9-the-events-layer).
+An optional layer adds four more reasons, E1 to E4, from well events the crew recorded. It is off by default and described in [section 8](#8-the-events-layer).
 
-## 8. Checking the rules
+## 6. Labelling each reading
 
-The rules were checked, and changed, in stages. In order: tests on cases found by hand; faults planted in clean data; a first round of blind review; changes in answer to it; a second round on fresh readings; the crew's drilling reports, read only after that; a change to R2 that the reports prompted; and two new checks that read only the production file. This section follows that order, and each result is for the rules as they stood at that stage. Section 9 then sets the rules beside the crew's records as an input.
+Every reading gets two labels: what the well was doing that day, and whether the reading can be used, with the reasons. Three principles follow from the problem:
 
-### Four kinds of evidence
+- **Nothing is deleted.** A reading that can't be used is labelled, and stays in the table with its reasons. Whoever uses the data decides what to do with it. Gas booked with a field-wide ratio, for example, says nothing about one well and is still right for the field's total.
+- **Well events stay usable.** A shut-in, a restart or a change of choke is never a fault in itself.
+- **Every label explains itself.** Each finding names the rule that made it.
+
+Labelling doesn't look for abnormal behaviour, which is the second aim, and it doesn't replace bad readings with estimates.
+
+### What the well was doing
+
+Each well-day gets one context:
+
+| Context | Meaning |
+|---|---|
+| `flowing` | Produced for the whole day |
+| `flowing_part` | Produced for part of the day |
+| `injecting` | Injected water for the whole day |
+| `injecting_part` | Injected water for part of the day |
+| `shut_in` | Zero hours on stream and no volume |
+| `before_start` | A row from before the well's first volume |
+| `empty_row` | A row with nothing recorded in it |
+| `no_row` | A date the file leaves out |
+
+The context comes from the record's own hours on stream and volumes. A full day is at least 23.5 hours, or 22.5 on the day the clocks go forward. When hours and volumes disagree, such as a volume booked against zero hours, the well counts as on stream for part of the day, and rule R9 flags the disagreement. A well's role, producer or injector, comes from the file's own column for it, `FLOW_KIND`.
+
+Shut-in days matter more than they might seem to. When a well stops flowing, its downhole pressure climbs back towards the pressure of the reservoir around it. A shut-in is the cleanest measurement the record holds of reservoir pressure, which shows how fast the field is being drained and whether water injection is holding the pressure up. While a producer flows, its downhole pressure sits below the reservoir pressure, by the drop needed to draw fluid into the well. Plotting shut-in pressures over time is standard practice in reservoir engineering, so a method that treated shut-in readings as suspect would throw away some of the most valuable data in the file.
+
+The context is defined by hours and volumes alone. Other clues could confirm a shut-in, such as the choke closing, the wellhead cooling or the downhole pressure rising, and they are left out of it, so the context always says what the record books.
+
+### Whether a reading can be used
+
+Each reading gets one trust label:
+
+| Trust | Meaning | Reasons given |
+|---|---|---|
+| `valid` | Passes every rule for its channel | None needed |
+| `allocated` | A volume booked with a field-wide ratio: right for field totals, and only an estimate for the well | Yes |
+| `suspect` | Probably wrong | Yes |
+| `from_failed_input` | Calculated from a reading that failed, is suspect or is missing | Yes |
+| `failed` | The instrument gave no reading. The file still holds a number there, usually a zero | Yes |
+| `missing` | Nothing was recorded | None needed: there is no value |
+| `not_fitted` | The well has no such instrument in that role, such as a downhole gauge on the injectors, or a measured channel reads exactly zero on every day of the role, which no working instrument does | None needed |
+
+The table runs from most usable to least. Missing and not fitted come from whether a reading exists, before any rule runs, and no rule changes them. A reading with a value can collect several reasons: it takes the least usable trust among them, and all its reasons stay listed. Two reasons are notes, which explain a reading and leave it valid: R5 on readings from before a well first produced, and R6 on cold readings taken while fluid was pumped into a shut-in well.
+
+Trust belongs to each reading. A label for the whole day would throw information away: after F-12's gauge failed, its downhole readings are useless, while its wellhead pressure, choke and volumes are as good as before. A summary per day, such as which channels can be used, can be derived from the readings whenever it's needed.
+
+Across the record, 122,876 of the 149,866 readings with a value are valid, 12,363 allocated, 741 suspect, 2,469 calculated from a failed input, 5,215 failed, and 6,202 not fitted, from channels that read exactly zero for a whole role.
+
+## 7. Validating the rules
+
+The rules were validated, and changed, in stages. In order: tests on cases found by hand; faults planted in clean data; a first round of blind review by two AI agents; changes in answer to it; a second round on fresh readings; the crew's drilling reports, read only after that; a change to R2 that the reports prompted; two new checks that read only the production file; and an engineer's check of 40 readings from the second round. This section follows that order, and each result is for the rules as they stood at that stage. Section 8 then sets the rules beside the crew's records as an input.
+
+### Five kinds of evidence
 
 Two questions need answering. Do the rules work as designed? That is verification. Does the design match what really happened at Volve? That is validation. Each kind of evidence covers a gap in the one before it.
 
@@ -164,10 +170,11 @@ Two questions need answering. Do the rules work as designed? That is verificatio
 |---|---|---|---|
 | Tests on known cases | Cases we found by going through each well's record by hand | Each rule does what it was meant to do | The rules were built from these cases, so the check is partly circular |
 | Planted faults | Faults we put into clean data ourselves, so the truth is certain | How many faults of each kind get caught, and how many clean readings get flagged by mistake | Real faults may not look like the ones we invented, and no real well events appear in it |
-| Blind review | Judgement on real readings, by two AI agents briefed as engineers, who never saw the rules | How often a flag is right on the real record, and what the rules miss | The agents are AI models, no engineer has checked their labels yet, and some groups are small |
+| Blind review | Judgement on real readings, by two AI agents briefed as engineers, who never saw the rules | How often a flag is right on the real record, and what the rules miss | The agents are AI models from one provider, and some groups are small |
 | The crew's records | Equinor's daily drilling reports, written at the time by the crew working on a well | What happened to a well on the days the rig worked on it, and what its gauges read | They cover only those days, about 3% of well-days, and nothing the recording system or the bookkeeping did |
+| An engineer's check | An engineer's labels on 40 of round 2's readings | How far the agents' judgement matches a person's, and a third score for the rules | 40 items, so each rule's score rests on a few, and one engineer's judgement |
 
-As an analogy from machine learning: the rules are a model written by hand, the known cases are its training data, the planted faults are a test set with certain answers, the blind review is a held-out test set labelled by reviewers who never saw the model, and the crew's records are labels made at the time, for the few cases they cover.
+As an analogy from machine learning: the rules are a model written by hand, the known cases are its training data, the planted faults are a test set with certain answers, the blind review is a held-out test set labelled by reviewers who never saw the model, the crew's records are labels made at the time, for the few cases they cover, and the engineer's check is a person relabelling a sample of the reviewers' items.
 
 ### Tests on known cases
 
@@ -221,7 +228,7 @@ The sample leans towards change days on purpose. On a quiet day almost every rea
 
 **Why these numbers.** The numbers drawn were set by judgement, with no formula, towards three aims. First, each rule gets enough items for its score to mean something. With 10 items, a rule confirmed on 9 of them has a 95% interval of 60% to 98%; with 37 items, 33 confirmed gives 75% to 96%. A rule with fewer flags than that gives all it has, as R10 does with 3. Second, rules whose flags vary most get more. R3 covers six channels, and its held temperatures were the flags most in need of checking when the rules were built, so it gets the most. R2 at the wellhead flagged more readings, and a zero reading is seldom in doubt, so it gets fewer. Third, the total stays near 120, so an engineer could label the whole sample in two to three hours.
 
-**Who reviewed it.** Two AI agents, set up as a review panel. Each judged every item on its own, and their agreement was measured. In our view, this is the kind of first pass agents could take in surveillance work: going through every flag the same way and writing down why, so that an engineer's time goes to the items they disagree on or can't decide. Each agent ran on a different large language model, both from the same provider, and was briefed as a petroleum engineer with experience of production surveillance in the North Sea: what Volve is, what each reading means and how it is recorded, and the four answers it could give: data fault, real change, normal or can't tell. The brief is in [review/reviewer_brief.md](../review/reviewer_brief.md). It names no rule, threshold or known case, since an agent that knew the rules would grade them with the answers showing. Each agent worked through the 200 items in 10 batches of 20, each batch a fresh instance with no memory of the others, and gave every item one label and a short note. Each batch came as two files of 10 items, the first opening with the brief, and each instance was given only its own two files. The labels and notes are in `review/labels_agent_a.csv` and `review/labels_agent_b.csv`. The review page is ready for an engineer to label the same items, so the agents' labels can be checked against a person's.
+**Who reviewed it.** Two AI agents, set up as a review panel. Each judged every item on its own, and their agreement was measured. In our view, this is the kind of first pass agents could take in surveillance work: going through every flag the same way and writing down why, so that an engineer's time goes to the items they disagree on or can't decide. Each agent ran on a different large language model, both from the same provider, and was briefed as a petroleum engineer with experience of production surveillance in the North Sea: what Volve is, what each reading means and how it is recorded, and the four answers it could give: data fault, real change, normal or can't tell. The brief is in [review/reviewer_brief.md](../review/reviewer_brief.md). It names no rule, threshold or known case, since an agent that knew the rules would grade them with the answers showing. Each agent worked through the 200 items in 10 batches of 20, each batch a fresh instance with no memory of the others, and gave every item one label and a short note. Each batch came as two files of 10 items, the first opening with the brief, and each instance was given only its own two files. The labels and notes are in `review/labels_agent_a.csv` and `review/labels_agent_b.csv`. An engineer later labelled 40 of round 2's items on the review page: see [An engineer's check](#an-engineers-check).
 
 **What an agent sees.** For each item, as text: the reading to judge, the well's daily readings for a week either side, that channel over 30 days either side, and the same channel on the other wells. Nothing says whether a rule flagged it, or why, and the items are shuffled. Each item is one reading. The rest of the data is there as evidence for judging it.
 
@@ -328,7 +335,7 @@ What round 2 shows:
 
 ### Limits of the review
 
-The agents run on AI models from the same provider, so they may share blind spots, and they are less independent than an outside engineer would be. No engineer has checked their labels yet. Their agreement shows that the labels are consistent; it can't show they are right. Where they split, the split is often over how to read the brief, such as whether a zero that stands in for a missing reading counts as wrong. The unflagged sample leans towards days the well changed, so its miss rate describes those days, and 14 of the first sample's 80 unflagged items are the injectors' choke pressure drop at zero, which makes the unflagged items easier to judge than they look.
+The agents run on AI models from the same provider, so they may share blind spots, and they are less independent than an outside engineer would be. The engineer's check covers 40 of their items. Their agreement shows that the labels are consistent; it can't show they are right. Where they split, the split is often over how to read the brief, such as whether a zero that stands in for a missing reading counts as wrong. The unflagged sample leans towards days the well changed, so its miss rate describes those days, and 14 of the first sample's 80 unflagged items are the injectors' choke pressure drop at zero, which makes the unflagged items easier to judge than they look.
 
 ### The crew's records
 
@@ -376,7 +383,63 @@ The planted-fault test gave identical results again, and no item in either revie
 
 With these two checks, the rules, reading only the production file, agree with 29 of the 30 readings checked against the crew's records. Seven of the 29 are cases that shaped a rule, so they don't count as independent support. The one left is F-1 C's unbooked hours on 4 December 2014, which nothing in the file can show.
 
-## 9. The events layer
+### An engineer's check
+
+The agents are AI models from one provider. Their agreement shows that their labels are consistent; only a person's labels on the same items can show how far they are right. So an engineer labelled a sample of round 2's items, as the last step.
+
+**The sample.** `python -m surveillance.review draw-engineer` takes 40 items at random from round 2's 177, with seed 2028, and keeps them in `review/sample_engineer.csv`. 22 carry a flag (R3 9, R2 at the wellhead 6, R11 4, R4 2 and R9 1) and 18 don't. A random draw keeps round 2's mix roughly in proportion, so each rule has only a few items, and this check says more about the agents than about any one rule.
+
+**Who labelled them.** The project's author, who worked offshore as an oil and gas engineer. He used the review page, which shows each item with the same evidence the agents were given as text, and gave each item one of the same four answers with a note. The page shows only the raw readings, so it doesn't say which items the rules flagged, though as the rules' author he knew what each looks for. After all 40 were labelled, a second read set like cases side by side, and seven labels were changed so that the same evidence gets the same answer: four zero wellhead temperatures, one gauge reading on its first part-day, and two injector days. The labels and notes are in `review/labels_engineer.csv`.
+
+**How the readings were judged.** Each item was read in the same order: the reading over 30 days, the well's whole row for a week either side, then the same reading on the other wells. Then these questions:
+
+- **Which reading is being judged?** A quirk in another channel matters only if it changes the story for that one.
+- **Do the linked readings agree?** A well's readings are physically linked. When the well really changes, they move together in a way that makes physical sense: open the choke, and the wellhead pressure falls while the rates rise. A faulty instrument breaks the pattern: one reading goes wrong while everything around it carries on. Readings from one instrument count as one witness, since downhole pressure and temperature both come from the downhole gauge.
+- **What would the surface show?** A large change downhole with the choke, the wellhead readings and the rates all where they were points to the gauge.
+- **Does the value fit the physics?** A shut-in well builds pressure behind its closed choke. A completed well that hasn't yet produced still reads hundreds of bar downhole, from its column of fluid. An idle wellhead sits near the temperature of the air and sea around it, so a wellhead at exactly 0 °C for weeks is no reading, while zero oil on a shut-in day is right. Two readings that can't both be true show which one is missing: a choke pressure drop of 31.9 bar needs at least that much pressure upstream, so a wellhead pressure of exactly zero beside it is the missing one.
+- **Is it a repeat?** Shown to every decimal, a live gauge drifts at the third to fifth decimal even when the well is quiet, so an identical five-decimal value for days is held. When every instrument on a well repeats the day before while the allocated volumes keep moving, the recording system held its values; when one instrument repeats alone, that instrument stuck. A repeat is sound when the values are coarse, such as a stretch entered by hand to one decimal place, and the other readings in the same stretch keep moving.
+- **For a one-day dip, what are the fractions?** Pressure and temperature falling to the same fraction of their usual level, 0.76 and 0.76 in one item, is a gauge that reported for part of the day, with the missing hours averaged in as zero.
+- **Did something happen to the well?** Normal and real change both mean the reading is right. It is a real change on the day the well's state changes: a shut-in, a restart, a part day, a gauge coming into service. The days after, while the well stays in its new state, are normal.
+- **How does it compare with the well's own history?** A value is judged against the same well in the same state, never against another well.
+
+One reading can carry any of the answers, and the readings around it decide which. Take hours on stream at zero. On a producer in a shut-in, with no volumes and pressure building behind the closed choke, it is normal, or a real change on the first day. With volumes booked that day, as for F-11's 1,027 Sm³ of oil on 17 January 2015, the well flowed and the hours weren't recorded: a data fault. When every well goes to zero hours together, as when the whole field stopped on 13 August 2012, the stop is a real change for each well, and the days after it are normal. On an injector between injection periods, with no water injected, it is normal.
+
+The injectors need their own check. F-4 and F-5 report only hours on stream, water injected and a choke pressure drop that reads zero, so the check is hours against volume. Operators set the injection rate, so a full day can carry 4,300 Sm³ one week and 8,000 the next. The test is the rate per hour against the well's own full days, which ran at about 190 to 350 Sm³ an hour on F-4, depending on the year, and whether the other injector moved on the same days, which marks a decision for the field.
+
+**Results.** The share of each group's flags the engineer called a data fault, with its 95% interval:
+
+| Rule | Items | Engineer confirms | 95% interval |
+|---|---|---|---|
+| R11 Field-wide hold | 4 | 4 of 4 | 51% to 100% |
+| R4 Part-day outage | 2 | 2 of 2 | 34% to 100% |
+| R2 Dropout, at the wellhead | 6 | 6 of 6 | 61% to 100% |
+| R3 Held value | 9 | 7 of 9 | 45% to 94% |
+| R9 Volumes and hours | 1 | 0 of 1 | 0% to 79% |
+
+Of the 18 readings no rule flagged, he judged all 18 sound (82% to 100%). `python -m surveillance.review score review/labels_engineer.csv review/sample_engineer.csv` reproduces the table.
+
+Against the agents' labels on the same 40 items:
+
+| | Same label | Data fault or not |
+|---|---|---|
+| Engineer and Agent A | 32 of 40 (kappa 0.69) | 39 of 40 |
+| Engineer and Agent B | 31 of 40 (kappa 0.64) | 36 of 40 |
+| Agent A and Agent B | 33 of 40 (kappa 0.73) | 37 of 40 |
+
+`python -m surveillance.agent_review agree review/labels_engineer.csv review/labels_agent_a_round2.csv` reproduces a row.
+
+**What it shows.**
+
+- **The plain flags held.** Every held day of the recording system, both part-day outages and all six zero wellhead temperatures were confirmed.
+- **The agents' main split is settled.** Agent B called three of the zero wellhead temperatures normal, as the file's usual value for a well not flowing. The engineer judged all six no reading, as Agent A did. Those three are on F-14 in 2008, and the crew's records show the tree carrying its wellhead instruments was installed only on 28 June 2008, so on those days there was nothing to measure. When the wellhead first reports, on 2 July, it reads about 14 to 15 °C.
+- **R3 is the weakest rule, for the reason the agents found.** The two flags the engineer judged sound are quiet signals that look held at the precision R3 checks: a downhole temperature on steady flow that moves only at the fourth decimal, and a stretch of readings recorded to one decimal place, probably by hand, in which the other readings keep moving. Both agents called the second a fault.
+- **R9's single item** is a trace of 0.98 Sm³ of water booked against zero hours, the day after F-4 stopped. The engineer judged it a residual on the stopped line, and neither agent called it a fault.
+- **No misses.** None of the 18 unflagged readings was judged a fault, by the engineer or by either agent.
+- **Most differences are normal against real change,** and both of those mean the reading is right. The agents called a day a real change when it followed an event, such as the first full day of a shut-in; the engineer kept real change for the day the well's state changed.
+
+Forty items is a small sample: R9 has one item and R4 two, so their intervals are wide. The engineer wrote the rules, which the agents never saw, and one engineer's labels are one judgement.
+
+## 8. The events layer
 
 The rules read only the production file. The events layer adds what the crew recorded and the file can't show, as a separate input with reasons of its own, so what each source contributes can be measured. `events/well_events.csv` holds 12 events from the reports, each with its report, the time and the crew's words, and a test checks each quote against its report.
 
@@ -410,24 +473,18 @@ With the events layer, 297 labels change, in three ways:
 
 Our reading of the comparison: once the right checks are in place, the rules on the production file flag nearly every reading the crew's records show had no instrument behind it. The records add two things the file can't: the cause, which turns suspect into failed, and the timing, which catches the first days before a pattern is long enough to see. So our reading is that the rules could run on a field with no reports, though they have been tested only on Volve, and that where reports exist, the layer adds them.
 
-The layer is off by default for two reasons. With it on, the reports become an input for the readings the events cover and stop being a test of them. And the table of events was made by hand, for 12 events that decide whether an instrument could read, so it is far from a full history of the wells. The default table, the planted faults and both review samples use the rules alone, so none of their results change.
+The layer is off by default for two reasons. With it on, the reports become an input for the readings the events cover and stop being a test of them. And the table of events was made by hand, for 12 events that decide whether an instrument could read, so it is far from a full history of the wells. The default table, the planted faults and the review samples use the rules alone, so none of their results change.
 
-## 10. Limits
+## 9. Limits
 
 - The file holds daily averages, so anything that happens within a day is seen only through its effect on the average.
 - Volumes are shared out from the field's total. R12 finds gas booked with a shared ratio; any other effect of how volumes were allocated is invisible in this file.
 - The context comes from hours and volumes alone, as recorded.
 - R10 finds only large jumps, at steady instruments. R13 can't separate a gauge step from a real one while production is changing.
-- The blind review rests on two AI agents, with no engineer's labels yet, and R3's held temperatures on steady flow are still flagged where the agents mostly judged them usable.
+- The blind review rests on two AI agents, and the engineer's check on 40 readings. R3 still flags quiet readings that look held at its precision, such as a downhole temperature on steady flow that moves only at the fourth decimal, which the agents and the engineer mostly judged sound.
 - The crew's records cover only the 466 well-days the rig worked on a well within the wells' records, about 3% of well-days, and show nothing of the recording system or the bookkeeping.
 - The events layer holds 12 events picked from the reports by hand. An event marks whole days, and the day it happened is left to the rules, except for flow with no hours booked.
 
-## 11. What comes next
+## 10. Detecting changes in well behaviour
 
-- Change R3 so a held temperature that stays on the trend of the days around it, on steady flow, gets a note, and require more than an hour on stream before R9 treats a warm wellhead as flow. Then score both on a third sample.
-- Add an engineer's labels on either sample, to check the agents.
-- Use the choke, wellhead temperature and pressure trend as checks on the context.
-- Plot trusted shut-in downhole pressures over time for each well, as a view of reservoir pressure.
-- Look for abnormal behaviour using only trusted readings.
-- Rebuild F-12's downhole pressure after its gauge failed, from the readings that still work.
-- Use the rest of the release: the reservoir model's tables of fluid properties against pressure, which the production dashboard needs to compare the volume taken out of the reservoir with the volume of water put back, and the model's history of rates and pressures.
+> Placeholder for the second aim: what counts as a change in behaviour, how it is detected in the readings labelled `valid`, and the results.

@@ -194,6 +194,22 @@ Of the 80 readings with no flag, the share judged sound: 100% (95 to 100) for Ag
 
 `python -m surveillance.review score review/labels_agent_a_round2.csv review/sample_round2.csv` reproduces a column. The rules changed twice after round 2, first R2 at the wellhead and then R3's flat check and R1's isolated burst. None of the 177 items changes group, so the command still reproduces them.
 
+### An engineer's check
+
+`python -m surveillance.review draw-engineer` took 40 items at random from the second sample, with seed 2028: 22 flagged (R3 9, R2 on the wellhead 6, R11 4, R4 2 and R9 1) and 18 not. The project's author, who worked offshore as an oil and gas engineer, labelled them on the review page, with a note on each. The sample is in `review/sample_engineer.csv`, the labels in `review/labels_engineer.csv`.
+
+| Rule | Items | Engineer |
+|---|---|---|
+| R11 Field-wide hold | 4 | 100% (51 to 100) |
+| R4 Part-day outage | 2 | 100% (34 to 100) |
+| R2 Dropout, at the wellhead | 6 | 100% (61 to 100) |
+| R3 Held value | 9 | 78% (45 to 94) |
+| R9 Volumes and hours | 1 | 0% (0 to 79) |
+
+Of the 18 readings with no flag, the share judged sound: 100% (82 to 100). On data fault or not, the engineer agreed with Agent A on 39 of the 40 items and with Agent B on 36. The two R3 flags he judged sound are a downhole temperature on steady flow that moves only at the fourth decimal, and a wellhead temperature in a stretch recorded to one decimal place while the other readings keep moving.
+
+`python -m surveillance.review score review/labels_engineer.csv review/sample_engineer.csv` reproduces the column, and `python -m surveillance.agent_review agree review/labels_engineer.csv review/labels_agent_a_round2.csv` the agreement with an agent. [how-it-works.md](how-it-works.md#an-engineers-check) has how the readings were judged and what the check shows.
+
 ## The crew's records
 
 Equinor's daily drilling reports for the seven wells are in `data/drilling_reports/`, unchanged: the 466 that fall inside the wells' records in the production file, one per well and day. Each covers one local day from midnight, and its file is named for the day after. `surveillance/records.py` reads them; `python -m surveillance.records` counts them by the day's context. The reports file the work on F-11 under F-11 B, the name of the hole redrilled from the same position on the platform in 2013.

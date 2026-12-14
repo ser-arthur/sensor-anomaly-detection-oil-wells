@@ -91,7 +91,7 @@ No reading is deleted. A reading that can't be used stays in the table, with its
 
 ### Validating the rules
 
-The rules were written from our own reading of the data, so on their own they only show what we expected to find. To show that they find real faults, and leave real changes in the wells alone, they were validated in three ways. Each covers a gap in the one before.
+The rules were written from our own reading of the data, so on their own they only show what we expected to find. To show that they find real faults, and leave real changes in the wells alone, they were validated in four ways. Each covers a gap in the one before.
 
 **1. Planted faults.** We copied the data and edited the copy, adding faults on purpose in stretches where every reading was usable. Each kind of fault matches a rule, such as a gauge repeating one reading for days, or reading zero for a day. Six kinds were planted about 95 times each. The seventh, a day when every well repeats the day before's readings because the recording system stopped, was planted 9 times. The rules were then run on the edited copy.
 
@@ -108,8 +108,6 @@ The rules were written from our own reading of the data, so on their own they on
 - R3 is the weakest rule. The agents didn't confirm a third or more of its flags, mostly downhole temperatures holding steady while the well flowed.
 - The agents disagreed mainly on one question: whether a zero wellhead temperature is a fault, or the file's way of recording no reading.
 
-The agents' labels haven't been checked by an engineer yet.
-
 **3. The crew's records.** Equinor's daily drilling reports, written by the crew on each of the 466 days a rig worked on a well, were compared with the labels. They were read only after the second review round.
 
 - The reports agree with the labels on almost every reading and day checked against them.
@@ -117,7 +115,14 @@ The agents' labels haven't been checked by an engineer yet.
 - Beyond the case that led to it, the flat-pressure check found four more flat stretches, and the reports confirm three of them as faults.
 - The third disagreement, a few hours of flow with no hours booked, leaves nothing in the production file to find.
 
-[docs/how-it-works.md](docs/how-it-works.md#8-checking-the-rules) has each validation in full, the changes it led to, and its limits.
+**4. An engineer's check.** The agents' labels needed checking by a person. The project's author, who worked offshore as an oil and gas engineer, labelled 40 readings drawn at random from the second round, on a review page with the same evidence and the same four answers the agents had. The rules had flagged 22 of them and passed 18, and the page doesn't show which.
+
+- He confirmed every flag in the sample from R2 at the wellhead, R4 and R11, and 7 of R3's 9.
+- The two R3 flags he judged sound were quiet readings that only look held: a downhole temperature still moving at the fourth decimal, and a stretch of readings probably entered by hand, to one decimal place.
+- He found no fault among the 18 readings the rules passed.
+- On whether a reading is a fault, he agreed with Agent A on 39 of the 40 and with Agent B on 36. Three of B's four differences are zero wellhead temperatures. He judged them no reading, as Agent A did, and the crew's records agree: on those days the well had no tree yet, so there was nothing to measure.
+
+His labels and notes are in `review/labels_engineer.csv`. [docs/how-it-works.md](docs/how-it-works.md#7-validating-the-rules) has each validation in full, the changes it led to, and its limits.
 
 ### The events layer
 
@@ -125,7 +130,7 @@ An optional layer, off by default, adds 12 well events taken from the drilling r
 
 For 276 of the flagged readings, the rules can only say that the reading looks wrong, and they label it `suspect`. The events say what happened, such as the gauge's cable being cut, so with the events those readings become `failed`.
 
-The events also flag 21 readings the rules leave valid. Twenty of them fall in the days just after a tree was lifted or the tubing pulled. The flat-pressure check needs 14 days of flat readings before it acts, and it doesn't look at temperatures, so it misses them. The last is a day when F-1 C flowed with no hours booked. [docs/how-it-works.md](docs/how-it-works.md#9-the-events-layer) has the comparison.
+The events also flag 21 readings the rules leave valid. Twenty of them fall in the days just after a tree was lifted or the tubing pulled. The flat-pressure check needs 14 days of flat readings before it acts, and it doesn't look at temperatures, so it misses them. The last is a day when F-1 C flowed with no hours booked. [docs/how-it-works.md](docs/how-it-works.md#8-the-events-layer) has the comparison.
 
 ## Detecting changes in well behaviour
 

@@ -180,3 +180,44 @@ def test_the_engineer_sample_is_40_items_from_the_second_round():
     assert len(merged) == 40
     for column in ["well", "date", "channel"]:
         assert (merged[column] == merged[column + "_2"]).all()
+
+
+@pytest.fixture(scope="module")
+def engineer():
+    return pd.read_csv(review.ROOT / "review" / "labels_engineer.csv")
+
+
+def test_the_engineer_labelled_every_item_with_a_note(engineer):
+    sample = review.read_sample(review.SAMPLE_ENGINEER_PATH)
+    merged = sample.merge(engineer, on="item", suffixes=("", "_label"))
+    assert len(merged) == len(engineer) == 40
+    for column in ["well", "channel"]:
+        assert (merged[column] == merged[column + "_label"]).all()
+    assert (merged["date"] == pd.to_datetime(merged["date_label"])).all()
+    assert set(engineer["label"]) <= set(review.LABELS)
+    assert engineer["note"].str.len().gt(40).all()
+
+
+def test_the_engineer_scores_are_the_ones_published(table, engineer):
+    sample = review.read_sample(review.SAMPLE_ENGINEER_PATH)
+    scores = review.score(engineer, table, sample).set_index("group")
+    published = {
+        "R11 field-wide hold": (4, 4),
+        "R4 part-day outage": (2, 2),
+        "R2 wellhead dropout": (6, 6),
+        "R3 held value": (7, 9),
+        "R9 volumes and hours": (0, 1),
+        review.NO_FLAG: (18, 18),
+    }
+    assert {g: (r["agree"], r["decided"]) for g, r in scores.iterrows()} == published
+
+
+def test_the_engineer_and_the_agents_agree_as_published(engineer):
+    sample = review.read_sample(review.SAMPLE_ENGINEER_PATH)[["item"]]
+    fault = engineer.set_index("item")["label"].eq("data_fault")
+    same = []
+    for name in ["a", "b"]:
+        agent = pd.read_csv(review.ROOT / "review" / f"labels_agent_{name}_round2.csv").set_index("item")["label"]
+        agent = agent.loc[sample["item"]]
+        same.append(int((agent.eq("data_fault") == fault.loc[sample["item"]]).sum()))
+    assert same == [39, 36]
