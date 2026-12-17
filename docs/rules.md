@@ -196,7 +196,7 @@ Of the 80 readings with no flag, the share judged sound: 100% (95 to 100) for Ag
 
 ### An engineer's check
 
-`python -m surveillance.review draw-engineer` took 40 items at random from the second sample, with seed 2028: 22 flagged (R3 9, R2 on the wellhead 6, R11 4, R4 2 and R9 1) and 18 not. The project's author, who worked offshore as an oil and gas engineer, labelled them on the review page, with a note on each. The sample is in `review/sample_engineer.csv`, the labels in `review/labels_engineer.csv`.
+`python -m surveillance.review draw-engineer` took 40 items at random from the second sample, with seed 2028: 22 flagged (R3 9, R2 on the wellhead 6, R11 4, R4 2 and R9 1) and 18 not. The project's author, an offshore oil and gas engineer, labelled them on the review page, with a note on each. The sample is in `review/sample_engineer.csv`, the labels in `review/labels_engineer.csv`.
 
 | Rule | Items | Engineer |
 |---|---|---|

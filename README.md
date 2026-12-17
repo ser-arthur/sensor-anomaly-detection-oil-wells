@@ -115,7 +115,7 @@ The rules were written from our own reading of the data, so on their own they on
 - Beyond the case that led to it, the flat-pressure check found four more flat stretches, and the reports confirm three of them as faults.
 - The third disagreement, a few hours of flow with no hours booked, leaves nothing in the production file to find.
 
-**4. An engineer's check.** The agents' labels needed checking by a person. The project's author, who worked offshore as an oil and gas engineer, labelled 40 readings drawn at random from the second round, on a review page with the same evidence and the same four answers the agents had. The rules had flagged 22 of them and passed 18, and the page doesn't show which.
+**4. An engineer's check.** The agents' labels needed checking by a person. The project's author, an offshore oil and gas engineer, labelled a random sample of readings from the second round, on a review page with the same evidence and the same four answers the agents had. The rules had flagged 22 of them and passed 18, and the page doesn't show which.
 
 - He confirmed every flag in the sample from R2 at the wellhead, R4 and R11, and 7 of R3's 9.
 - The two R3 flags he judged sound were quiet readings that only look held: a downhole temperature still moving at the fourth decimal, and a stretch of readings probably entered by hand, to one decimal place.
