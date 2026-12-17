@@ -1,6 +1,6 @@
 # Volve Well Surveillance
 
-Volve Well Surveillance is an open-source Python project for detecting anomalies in oil well data. It works on the daily production data from Equinor's Volve field, which Equinor released to the public in 2018.
+Volve Well Surveillance is an open-source Python project for sensor anomaly detection in oil wells: it tells a faulty reading from a real change in the well. It works on the daily production data from Equinor's Volve field, which Equinor released to the public in 2018.
 
 ## The data
 
