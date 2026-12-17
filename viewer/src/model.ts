@@ -1,0 +1,244 @@
+// The app's logic with no page in it: dates, trust lookups, runs of flags and the link format.
+import type { Field, Series, Snippet, Summary, Trust } from "./types";
+
+export const LABEL: Record<Trust, string> = {
+  valid: "Valid",
+  allocated: "Allocated",
+  suspect: "Suspect",
+  from_failed_input: "From a failed input",
+  failed: "Failed",
+  missing: "Missing",
+  not_fitted: "Not fitted",
+};
+
+export const MEANS: Record<Trust, string> = {
+  valid: "Passes every rule for its channel.",
+  allocated: "A volume booked with a field-wide ratio: right for field totals, and only an estimate for the well.",
+  suspect: "Probably wrong. The reading stays in the table with its reasons.",
+  from_failed_input: "Calculated from a reading that failed, is suspect or is missing.",
+  failed: "The instrument gave no reading. The file still holds a number here, usually a zero.",
+  missing: "No value recorded.",
+  not_fitted: "The well has no such instrument in this role, or the channel reads exactly zero for the whole role.",
+};
+
+/** The trust labels a reading with a value can have, from usable to not, in the order they are shown. */
+export const ORDER: Trust[] = ["valid", "allocated", "suspect", "from_failed_input", "failed", "not_fitted"];
+export const FLAGGED = new Set<Trust>(["suspect", "failed", "from_failed_input"]);
+/** Which label wins when several days share one pixel of the health map. */
+export const SEVERITY: Record<Trust, number> = {
+  not_fitted: 0,
+  missing: 1,
+  valid: 2,
+  allocated: 3,
+  suspect: 4,
+  from_failed_input: 5,
+  failed: 6,
+};
+export const BY_SEVERITY = Object.fromEntries(Object.entries(SEVERITY).map(([k, v]) => [v, k])) as Record<
+  number,
+  Trust
+>;
+
+export const GROUPS: [string, string[]][] = [
+  ["Instruments", ["dhp", "dht", "whp", "wht", "annulus", "choke", "dp_choke"]],
+  ["Time and volumes", ["hours", "oil", "gas", "water", "wi"]],
+  ["Calculated", ["dp_tubing", "oil_rate", "water_cut", "gor"]],
+];
+
+export const SHORT: Record<string, string> = {
+  hours: "Hours",
+  dhp: "Downhole P",
+  dht: "Downhole T",
+  whp: "Wellhead P",
+  wht: "Wellhead T",
+  annulus: "Annulus",
+  choke: "Choke",
+  dp_choke: "Choke drop",
+  dp_tubing: "Tubing drop",
+  oil: "Oil",
+  gas: "Gas",
+  water: "Water",
+  wi: "Injected",
+  oil_rate: "Oil rate",
+  water_cut: "Water cut",
+  gor: "GOR",
+};
+
+export const CHANNEL_ICON: Record<string, string> = {
+  hours: "clock",
+  dhp: "gauge",
+  dht: "thermo",
+  whp: "gauge",
+  wht: "thermo",
+  annulus: "annulus",
+  choke: "valve",
+  dp_choke: "delta",
+  dp_tubing: "delta",
+  oil: "barrel",
+  gas: "flame",
+  water: "drop",
+  wi: "injector",
+  oil_rate: "sigma",
+  water_cut: "sigma",
+  gor: "sigma",
+};
+
+export const CONTEXT: Record<string, [string, string]> = {
+  flowing: ["Flowing all day", "play"],
+  flowing_part: ["Flowing for part of the day", "half"],
+  injecting: ["Injecting all day", "injector"],
+  injecting_part: ["Injecting for part of the day", "half"],
+  shut_in: ["Shut in", "power"],
+  before_start: ["Before the well first produced", "history"],
+  empty_row: ["A row with nothing recorded", "dash"],
+  no_row: ["A date the file leaves out", "dash"],
+};
+
+// ---------- dates ----------
+const DAY = 86_400_000;
+const utc = (iso: string) => Date.parse(iso + "T00:00:00Z");
+
+export const dayOf = (start: string, iso: string) => Math.round((utc(iso) - utc(start)) / DAY);
+export const dateOf = (start: string, day: number) => new Date(utc(start) + day * DAY);
+export const isoOf = (start: string, day: number) => dateOf(start, day).toISOString().slice(0, 10);
+
+export function formatDate(start: string, day: number, options: Intl.DateTimeFormatOptions = {}): string {
+  return dateOf(start, day).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+    ...options,
+  });
+}
+
+export const formatNumber = (value: number, decimals: number) =>
+  value.toLocaleString("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+export const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+
+// ---------- trust ----------
+const overrides = new WeakMap<Series, Map<string, [number, number]>>();
+
+function override(series: Series, channel: string, day: number): [number, number] | undefined {
+  let map = overrides.get(series);
+  if (!map) {
+    map = new Map(series.events_diff.map(([c, d, t, r]) => [c + ":" + d, [t, r] as [number, number]]));
+    overrides.set(series, map);
+  }
+  return map.get(channel + ":" + day);
+}
+
+/** The trust of one reading, with or without the events layer. Days outside the series are missing. */
+export function trustAt(field: Field, series: Series, channel: string, day: number, events: boolean): Trust {
+  const c = series.channels[channel];
+  if (!c || day < 0 || day >= series.days) return "missing";
+  const o = events ? override(series, channel, day) : undefined;
+  return field.trust[o ? o[0] : +c.t[day]];
+}
+
+/** The reason codes of one reading, with or without the events layer. */
+export function reasonsAt(field: Field, series: Series, channel: string, day: number, events: boolean): string[] {
+  const c = series.channels[channel];
+  if (!c || day < 0 || day >= series.days) return [];
+  const o = events ? override(series, channel, day) : undefined;
+  const set = field.reason_sets[o ? o[1] : c.r[day]];
+  return set ? set.split(",") : [];
+}
+
+export function valueAt(series: Series, channel: string, day: number): number | null {
+  const c = series.channels[channel];
+  return c && day >= 0 && day < series.days ? c.v[day] : null;
+}
+
+export const flaggedOf = (s: Summary) => (s.suspect ?? 0) + (s.failed ?? 0) + (s.from_failed_input ?? 0);
+
+/** Readings with a value, counted by trust, over the given channels. */
+export function summarise(field: Field, series: Series, channels: string[], events: boolean): Summary {
+  const out: Summary = {};
+  for (const ch of channels) {
+    for (let d = 0; d < series.days; d++) {
+      const t = trustAt(field, series, ch, d, events);
+      if (t !== "missing") out[t] = (out[t] ?? 0) + 1;
+    }
+  }
+  return out;
+}
+
+export interface Run {
+  channel: string;
+  trust: Trust;
+  reasons: string[];
+  from: number;
+  to: number;
+}
+
+/** Each stretch of consecutive days on which one channel is flagged with the same trust and reasons. */
+export function runs(field: Field, series: Series, channels: string[], events: boolean): Run[] {
+  const out: Run[] = [];
+  for (const channel of channels) {
+    let current: (Run & { key: string }) | null = null;
+    for (let d = 0; d <= series.days; d++) {
+      const t = d < series.days ? trustAt(field, series, channel, d, events) : null;
+      const reasons = t && FLAGGED.has(t) ? reasonsAt(field, series, channel, d, events) : null;
+      const key = t && reasons ? t + "|" + reasons.join(",") : null;
+      if (current && current.key === key) {
+        current.to = d;
+        continue;
+      }
+      if (current) out.push({ channel, trust: current.trust, reasons: current.reasons, from: current.from, to: current.to });
+      current = key && t && reasons ? { key, channel, trust: t, reasons, from: d, to: d } : null;
+    }
+  }
+  return out.sort((a, b) => a.from - b.from || channels.indexOf(a.channel) - channels.indexOf(b.channel));
+}
+
+/** The rules a run's reasons come from, in order and without repeats. */
+export function rulesOf(field: Field, reasons: string[]): string[] {
+  return [...new Set(reasons.map((code) => field.reasons[code]?.rule).filter((r): r is string => !!r))];
+}
+
+/** A stretch of one well as a series of its own, so the charts can draw it like a whole well. */
+export function snippetSeries(s: Snippet): Series {
+  return { start: s.start, days: s.v.length, channels: { [s.channel]: { v: s.v, t: s.t, r: s.r } }, events_diff: [] };
+}
+
+/** A round step for an axis that splits `span` into about `parts` pieces. */
+export function niceStep(span: number, parts: number): number {
+  const raw = span / parts;
+  const power = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * power >= raw) return m * power;
+  return raw;
+}
+
+export function roleText(name: string, role: string): string {
+  if (!role.startsWith("Water")) return "Producer";
+  return name === "F-5" ? "Injector, then producer" : "Water injector";
+}
+
+// ---------- links ----------
+export type View = "overview" | "explore" | "evidence" | "rules";
+
+export interface Route {
+  view: View;
+  well?: string;
+  channel?: string;
+  date?: string;
+  section?: string;
+  events?: boolean;
+}
+
+/** Reads a link such as #explore/F-15 D/dht/2016-07-10 or #evidence/crew. */
+export function parseHash(hash: string): Route {
+  const parts = decodeURIComponent(hash.replace(/^#/, "")).split("/").filter(Boolean);
+  const view = (["overview", "explore", "evidence", "rules"] as View[]).find((v) => v === parts[0]) ?? "overview";
+  if (view === "explore") {
+    const [, well, channel, date, flag] = parts;
+    return { view, well, channel, date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined, events: flag === "events" };
+  }
+  return parts[1] ? { view, section: parts[1] } : { view };
+}
+
+export function exploreHash(well: string, channel: string, date: string, events = false): string {
+  return "#explore/" + well + "/" + channel + "/" + date + (events ? "/events" : "");
+}

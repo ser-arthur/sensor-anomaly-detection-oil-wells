@@ -2,6 +2,8 @@
 
 Volve Well Surveillance is an open-source Python project for sensor anomaly detection in oil wells: it tells a faulty reading from a real change in the well. It works on the daily production data from Equinor's Volve field, which Equinor released to the public in 2018.
 
+Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/volve-well-surveillance/).
+
 ## The data
 
 Volve is an oil field in the Norwegian North Sea, operated by Statoil, now Equinor. It produced from February 2008 to September 2016 through seven wells: five producers, one water injector, and one well that injected water before it was turned to production.
@@ -158,7 +160,17 @@ pytest
 | `python -m surveillance.agent_review` | Writes the batch files for the review agents and collects their answers. It doesn't run the agents |
 | `python -m surveillance.records` | Reads the drilling reports and counts them by the day's context |
 | `python -m surveillance.events` | Builds the table with and without the events layer, and prints what changes |
-| `python -m surveillance.viewer` | Writes the reading viewer to `output/viewer/index.html`: pick a well, see every reading over time coloured by trust, and click any reading to see why it has its label |
+| `python -m surveillance.viewer` | Writes the viewer's data to `viewer/public/data/`: a field file, and one file for each well. `python -m surveillance.viewer page` writes the earlier single-file viewer to `output/viewer/index.html` |
+
+The viewer is a TypeScript app in `viewer/`, built with Vite: pick a well, see every reading over time coloured by trust, and click any reading to see why it has its label. With Node 22 or later, after `python -m surveillance.viewer`:
+
+```
+cd viewer
+npm install
+npm run dev
+```
+
+`npm test` runs its tests, and `npm run build` writes the site to `viewer/dist/`. Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages.
 
 ## Data and licence
 

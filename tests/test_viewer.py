@@ -74,3 +74,71 @@ def test_the_page_holds_its_data(tables):
     found = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.DOTALL)
     assert found and "__DATA__" not in html
     assert json.loads(found.group(1))["readings"] == 149866
+
+
+@pytest.fixture(scope="module")
+def site(tables):
+    return viewer.site_data(*tables)
+
+
+def test_the_app_data_is_a_field_file_and_one_file_per_well(site, payload):
+    field, wells = site
+    assert [w["name"] for w in field["wells"]] == data.WELLS
+    assert len({w["file"] for w in field["wells"]}) == len(data.WELLS)
+    for listed, full in zip(field["wells"], payload["wells"]):
+        assert wells[listed["name"]] == full
+        assert {k: listed[k] for k in viewer.FIELD_WELL_KEYS} == {k: full[k] for k in viewer.FIELD_WELL_KEYS}
+
+
+def test_each_snippet_is_its_stretch_of_the_well(site):
+    field, wells = site
+    assert {s["key"] for s in field["snippets"]} >= {"fault", "change"}
+    assert sum(s["key"].startswith("example-") for s in field["snippets"]) == len(viewer.EXAMPLES)
+    for snippet in field["snippets"]:
+        well = wells[snippet["well"]]
+        first = (pd.Timestamp(snippet["start"]) - pd.Timestamp(well["start"])).days
+        last = (pd.Timestamp(snippet["end"]) - pd.Timestamp(well["start"])).days
+        channel = well["channels"][snippet["channel"]]
+        assert 0 <= first < last < well["days"], snippet["key"]
+        assert snippet["v"] == channel["v"][first : last + 1]
+        assert snippet["t"] == channel["t"][first : last + 1]
+        assert snippet["r"] == channel["r"][first : last + 1]
+
+
+def test_each_rule_is_counted_by_what_its_reasons_say(site, tables):
+    field, _ = site
+    order = list(viewer.SEVERITY)
+    for table, prefix in zip(tables, ("R", "E")):
+        sets = table.loc[table["value"].notna(), "reasons"].value_counts()
+        for rule in [r for r in viewer.RULE_NAMES if r.startswith(prefix)]:
+            expected: dict[str, int] = {}
+            for reasons, n in sets.items():
+                says = [REASONS[c].trust for c in reasons.split(",") if c and REASONS[c].rule == rule]
+                if says:
+                    worst = max(says, key=order.index)
+                    expected[worst] = expected.get(worst, 0) + int(n)
+            assert field["rule_counts"].get(rule, {}) == expected, rule
+    assert field["rule_counts"]["R1"]["failed"] > 0
+    assert set(field["rule_counts"]["R5"]) == {"valid"}
+    assert field["rule_counts"]["E2"]["failed"] > 0
+
+
+def test_each_rule_opens_on_a_reading_it_gives_a_reason_for(site, tables):
+    field, _ = site
+    assert set(field["rule_examples"]) == set(field["rule_counts"])
+    for rule, example in field["rule_examples"].items():
+        table = tables[0] if rule.startswith("R") else tables[1]
+        row = table.set_index(["well", "date", "channel"]).loc[
+            (example["well"], pd.Timestamp(example["date"]), example["channel"])
+        ]
+        assert any(REASONS[code].rule == rule for code in row["reasons"].split(",") if code), rule
+
+
+def test_the_data_files_are_written_and_read_back(tables, tmp_path):
+    written = viewer.write_data(*tables, folder=tmp_path)
+    assert written[0] == tmp_path / "field.json"
+    field = json.loads(written[0].read_text(encoding="utf-8"))
+    assert field["readings"] == 149866
+    for listed in field["wells"]:
+        well = json.loads((tmp_path / "wells" / listed["file"]).read_text(encoding="utf-8"))
+        assert well["name"] == listed["name"]

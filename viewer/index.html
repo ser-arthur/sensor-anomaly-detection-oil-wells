@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Volve Well Surveillance</title>
+<meta name="description" content="Sensor anomaly detection for oil wells. Every daily reading from the seven wells of Equinor's Volve field carries a label saying whether it can be trusted, and why.">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e6e6e6' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 3L7 21M12 3l5 18M8.6 15h6.8M9.7 10.5h4.6M4 21h16'/%3E%3C/svg%3E">
+<script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 3L7 21M12 3l5 18M8.6 15h6.8M9.7 10.5h4.6M4 21h16"/><circle cx="12" cy="3" r="0.6"/></symbol>
+  <symbol id="i-overview" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="9" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5" rx="1.5"/><rect x="13.5" y="11" width="7.5" height="10" rx="1.5"/><rect x="3" y="15" width="7.5" height="6" rx="1.5"/></symbol>
+  <symbol id="i-explore" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-evidence" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-rules" viewBox="0 0 24 24"><path d="M11 6h9M11 12h9M11 18h9M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chev-u" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-arrow-r" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-arrow-ur" viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></symbol>
+  <symbol id="i-producer" viewBox="0 0 24 24"><path d="M12 20V5M7 10l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-injector" viewBox="0 0 24 24"><path d="M12 4v15M7 14l5 5 5-5M4 4h16"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.6 18a8.5 8.5 0 1 1 14.8 0"/><path d="M12 14l4.5-4.5"/><circle cx="12" cy="14" r="1.4"/></symbol>
+  <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21a6 6 0 0 0 6-6c0-4-3-6-4-10-2 2-3 4-3 6-1-1-1.5-2-1.5-3C7 10 6 12.5 6 15a6 6 0 0 0 6 6z"/></symbol>
+  <symbol id="i-barrel" viewBox="0 0 24 24"><path d="M7 3h10c1 2 1.5 5 1.5 9s-.5 7-1.5 9H7c-1-2-1.5-5-1.5-9S6 5 7 3z"/><path d="M6 8.5h12M6 15.5h12"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-valve" viewBox="0 0 24 24"><path d="M3 8v8l9-4zM21 8v8l-9-4zM12 12V5M9 5h6"/></symbol>
+  <symbol id="i-annulus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/></symbol>
+  <symbol id="i-delta" viewBox="0 0 24 24"><path d="M12 4.5L3.5 19.5h17z"/></symbol>
+  <symbol id="i-sigma" viewBox="0 0 24 24"><path d="M17 5H7l6 7-6 7h10"/></symbol>
+  <symbol id="i-t-valid" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.2l2.4 2.4 4.6-4.8"/></symbol>
+  <symbol id="i-t-allocated" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></symbol>
+  <symbol id="i-t-suspect" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.01"/></symbol>
+  <symbol id="i-t-from_failed_input" viewBox="0 0 24 24"><path d="M9.5 14.5l-2.2 2.2a3 3 0 0 1-4.2-4.2l3-3M14.5 9.5l2.2-2.2a3 3 0 0 1 4.2 4.2l-3 3M8 3.5V6M3.5 8H6M16 20.5V18M20.5 16H18"/></symbol>
+  <symbol id="i-t-failed" viewBox="0 0 24 24"><path d="M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3z"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></symbol>
+  <symbol id="i-t-missing" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="2.6 2.6"/></symbol>
+  <symbol id="i-t-not_fitted" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 3.5v17"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.01"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6.5L4.8 18.3A1.8 1.8 0 0 0 6.4 21h11.2a1.8 1.8 0 0 0 1.6-2.7L14 9.5V3M7.5 15h9"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 4.5V8M9.5 13v1M14.5 13v1M2.5 12.5v2M21.5 12.5v2"/><circle cx="12" cy="4" r="0.8"/></symbol>
+  <symbol id="i-hat" viewBox="0 0 24 24"><path d="M3 18h18v2.5H3zM5 18v-2a7 7 0 0 1 14 0v2M10 9.2V5.5h4v3.7"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5M8.5 11h7M8.5 15h5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 7.5V19l-4 1.5v-8z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></symbol>
+  <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none" opacity="0.35"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.4 6.6a7.5 7.5 0 1 0 11.2 0"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 8v4l3 2"/></symbol>
+  <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+</svg>
+
+<div class="app">
+  <nav class="rail" aria-label="Views">
+    <div class="logo" title="Volve Well Surveillance"><svg class="i"><use href="#i-logo"/></svg></div>
+    <a href="#overview" data-view="overview"><svg class="i lg"><use href="#i-overview"/></svg><span class="tip">Overview</span></a>
+    <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg><span class="tip">Explore<small>E</small></span></a>
+    <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg><span class="tip">Evidence</span></a>
+    <a href="#rules" data-view="rules"><svg class="i lg"><use href="#i-rules"/></svg><span class="tip">Rules</span></a>
+    <a class="locked" aria-disabled="true"><svg class="i lg"><use href="#i-trend"/></svg><span class="tip">Behaviour<small>after stage 2</small></span></a>
+    <span class="sp"></span>
+    <button class="ra" type="button" id="theme" aria-label="Switch theme"><svg class="i lg"><use href="#i-theme"/></svg><span class="tip">Light or dark</span></button>
+    <a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i lg"><use href="#i-code"/></svg><span class="tip">Code on GitHub</span></a>
+  </nav>
+
+  <div>
+    <header class="top">
+      <div class="crumbs" id="crumbs"></div>
+      <div class="chip-src"><span class="dot"></span>Volve daily production, 2008 to 2016</div>
+      <div class="end-p"></div>
+    </header>
+
+    <section class="view" id="view-overview">
+      <main class="ov">
+        <div class="ov-head">
+          <div>
+            <span class="eyebrow"><svg class="i sm"><use href="#i-logo"/></svg>Equinor's Volve field, Norwegian North Sea, 2008 to 2016</span>
+            <h1>Sensor anomaly detection for oil wells.</h1>
+            <p class="lede">Volve Well Surveillance tells a faulty reading from a real change in the well. Every daily reading from the seven wells of Equinor's Volve field carries a label saying whether it can be trusted, and why.</p>
+          </div>
+          <div class="ov-cta">
+            <a class="btn primary" href="#explore">Explore the wells<svg class="i"><use href="#i-arrow-r"/></svg></a>
+            <a class="btn" href="#evidence"><svg class="i"><use href="#i-evidence"/></svg>How it was checked</a>
+          </div>
+        </div>
+
+        <section class="contrast" aria-label="Two kinds of anomaly">
+          <div class="card pair">
+            <div class="card-h"><span class="tchip" data-chip="failed"></span><h2>A faulty reading</h2><span class="end sub-r num">F-12, downhole pressure</span></div>
+            <div class="body"><canvas id="pair-a"></canvas><p>On 12 October 2010 F-12's downhole gauge fails. It reads zero for the next six years while the well keeps producing. <b>The number is wrong.</b></p><a class="btn sm" href="#explore/F-12/dhp/2010-10-12">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
+          </div>
+          <div class="vs">or</div>
+          <div class="card pair">
+            <div class="card-h"><span class="tchip" data-chip="valid"></span><h2>A real change in the well</h2><span class="end sub-r num">F-15 D, downhole temperature</span></div>
+            <div class="body"><canvas id="pair-b"></canvas><p>On 10 July 2016 F-15 D is killed with cold seawater before it is plugged. The gauge cools by 58 °C and both pressures jump. <b>The readings are right,</b> and they stay valid with a note.</p><a class="btn sm" href="#explore/F-15 D/dht/2016-07-10">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
+          </div>
+        </section>
+        <p class="contrast-cap"><svg class="i sm"><use href="#i-info"/></svg>Both look like anomalies. The labels say which is which, and why, so that a change in a well can be trusted when it is found.</p>
+
+        <ol class="aims">
+          <li class="card aim">
+            <span class="n">1</span>
+            <div><h2>Find the faulty readings</h2><p>Gauges that failed or stuck, a recording system that stopped, volumes booked wrongly. Every reading gets a label saying whether it can be used, and why.</p></div>
+            <span class="state"><svg class="i sm"><use href="#i-t-valid"/></svg><span class="num" id="aim-n"></span> readings labelled</span>
+          </li>
+          <li class="card aim">
+            <span class="n">2</span>
+            <div><h2>Detect changes in how the wells behave</h2><p>A pressure falling faster than expected, or water arriving early, found in the readings labelled valid.</p></div>
+            <span class="state muted"><svg class="i sm"><use href="#i-lock"/></svg>Second stage, in progress</span>
+          </li>
+        </ol>
+
+        <div class="kpis" id="kpis"></div>
+
+        
+
+        <div class="ov-2">
+          <section class="card answer" aria-label="The field in numbers">
+            <div class="card-h" style="padding:0"><h2><svg class="i"><use href="#i-layers"/></svg>Trust across the field</h2></div>
+            <p class="big"><span class="num" id="pct-ok"></span> of readings can be used as they are. <span>The other <span class="num" id="pct-not"></span> can't, and each one says why.</span></p>
+            <div class="fieldbar" id="fieldbar"></div>
+            <ul class="tlist" id="tlist"></ul>
+          </section>
+          <section class="card" aria-label="Wells">
+            <div class="card-h"><h2><svg class="i"><use href="#i-logo"/></svg>Wells <span class="sub">open one to see every reading</span></h2></div>
+            <table class="wt"><thead><tr><th>Well</th><th class="hide-p">Record</th><th>Trust</th><th class="r">Flagged</th><th></th></tr></thead><tbody id="wt"></tbody></table>
+          </section>
+        </div>
+
+        <div class="sec-title"><h2>Start with a case</h2><p>Five readings that show what the labels are for.</p></div>
+        <div class="cases" id="cases"></div>
+
+        <div class="sec-title" id="evidence-anchor"><h2>How the labels were checked</h2><p>The rules were written from our own reading of the data, so they were tested four ways.</p></div>
+        <div class="ev-grid">
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-flask"/></svg></div><span class="step">1. Planted faults</span><div class="m">5 of 7<small>kinds caught every time</small></div><p>Faults added on purpose to clean data. The misses in the other two look like real changes. 6 false flags in about 40,000 clean readings per kind.</p><a href="#evidence/planted">How the faults were planted<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-bot"/></svg></div><span class="step">2. Blind review</span><div class="m">0 of 80<small>passed readings judged a fault</small></div><p>Two AI agents judged 377 readings without seeing the rules. After the rules changed in answer, neither found a fault among the readings the rules passed.</p><a href="#evidence/review">What the agents found<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-clip"/></svg></div><span class="step">3. The crew's records</span><div class="m">29 of 30<small>readings agree</small></div><p>Equinor's 466 daily drilling reports, written at the time, set against the labels of the readings they describe.</p><a href="#evidence/crew">The readings and the reports<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-hat"/></svg></div><span class="step">4. An engineer's check</span><div class="m">R2, R4, R11<small>every flag held</small></div><p>An offshore oil and gas engineer labelled a random sample from the second round, and found no fault among the readings the rules passed.</p><a href="#evidence/engineer">The engineer's labels<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+        </div>
+      </main>
+      
+    </section>
+
+    <section class="view" id="view-explore">
+      <div class="ex">
+        <aside class="wells" aria-label="Wells">
+          <h2>Wells <span class="num">7</span></h2>
+          <div id="wells"></div>
+          <div class="note">
+            <p><svg class="i sm"><use href="#i-producer"/></svg>Producer</p>
+            <p><svg class="i sm"><use href="#i-injector"/></svg>Water injector</p>
+            <p><svg class="i sm"><use href="#i-info"/></svg>The bar under each well is its readings by trust.</p>
+          </div>
+        </aside>
+
+        <div class="mid">
+          <div class="whead">
+            <h1 id="w-name"></h1>
+            <span class="role" id="w-role"></span>
+            <span class="span" id="w-span"></span>
+            <div class="end">
+              <button class="toggle" type="button" id="ev-toggle" aria-pressed="false"><i></i><svg class="i sm"><use href="#i-file"/></svg>Crew's events</button>
+              <label class="date-in"><svg class="i sm"><use href="#i-cal"/></svg><input type="date" id="date-in" aria-label="Go to a date"></label>
+              <button class="btn sm" type="button" id="prev" title="Previous flag (K)"><svg class="i sm"><use href="#i-chev-u"/></svg>Previous</button>
+              <button class="btn sm" type="button" id="next" title="Next flag (J)"><svg class="i sm"><use href="#i-chev-d"/></svg>Next flag</button>
+            </div>
+          </div>
+
+          <div class="stats" id="stats"></div>
+
+          <section class="card mapcard">
+            <div class="card-h">
+              <h2><svg class="i"><use href="#i-grid"/></svg>Health map <span class="sub" id="map-sub"></span></h2>
+              <div class="end"><ul class="legend" id="legend-small"></ul></div>
+            </div>
+            <div class="map-body">
+              <div class="map-wrap">
+                <div class="map-labels" id="map-labels"></div>
+                <div style="position:relative"><canvas id="map" aria-label="Health map: one row per reading, one column per day, coloured by trust"></canvas><div class="axis" id="map-axis"></div><div class="tip" id="tip"></div></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card chartcard">
+            <div class="card-h">
+              <span class="ch-pick" id="ch-pick"></span>
+              <span class="sub" style="color:var(--ink-3);font-size:13px" id="ch-range"></span>
+              <div class="end">
+                <div class="seg" id="ranges"><button type="button" data-r="182">6 months</button><button type="button" data-r="730">2 years</button><button type="button" data-r="all">Whole record</button></div>
+                <button class="ib" type="button" id="png" aria-label="Download the chart as a PNG" title="Download the chart as a PNG"><svg class="i"><use href="#i-download"/></svg></button>
+              </div>
+            </div>
+            <div class="chart-body"><canvas id="chart" aria-label="Chart of the selected reading over the stretch in view"></canvas></div>
+          </section>
+
+          <section class="card">
+            <div class="card-h">
+              <h3><svg class="i"><use href="#i-t-suspect"/></svg>Flagged in this stretch <span class="sub" id="q-sub"></span></h3>
+              <div class="end"><label class="btn sm sel"><svg class="i sm"><use href="#i-filter"/></svg><select id="q-filter" aria-label="Show the flags of one rule"></select></label></div>
+            </div>
+            <table class="q"><colgroup><col style="width:104px"><col><col style="width:164px"><col class="hide-p" style="width:26%"><col style="width:56px"></colgroup><thead><tr><th>From</th><th>Reading</th><th>Trust</th><th class="hide-p">Reason</th><th class="r">Days</th></tr></thead><tbody id="q"></tbody></table>
+            <div class="qfoot"><span id="q-foot"></span><span class="sp"></span><kbd>J</kbd> next <kbd>K</kbd> previous</div>
+          </section>
+        </div>
+
+        <aside class="insp" aria-label="The reading" id="insp">
+          <div class="handle"></div>
+          <div class="insp-h">
+            <div class="bar"><svg class="i sm"><use href="#i-info"/></svg>Reading<span class="sp"></span><button class="ib" type="button" id="copy-link" aria-label="Copy a link to this reading" title="Copy a link to this reading"><svg class="i sm"><use href="#i-link"/></svg></button></div>
+            <div class="when" id="i-when"></div>
+            <h2 id="i-title"></h2>
+            <div class="readout" id="i-readout"></div>
+            <div id="i-chip"></div>
+          </div>
+          <div class="tabs" role="tablist" id="tabs">
+            <button role="tab" data-tab="reading" aria-selected="true"><svg class="i sm"><use href="#i-info"/></svg>Reading</button>
+            <button role="tab" data-tab="day" aria-selected="false"><svg class="i sm"><use href="#i-layers"/></svg>Same day</button>
+            <button role="tab" data-tab="wells" aria-selected="false"><svg class="i sm"><use href="#i-grid"/></svg>Other wells</button>
+            <button role="tab" data-tab="crew" aria-selected="false"><svg class="i sm"><use href="#i-file"/></svg>Crew <small id="crew-n">0</small></button>
+          </div>
+          <div class="pane on" id="pane-reading"></div>
+          <div class="pane" id="pane-day"></div>
+          <div class="pane" id="pane-wells"></div>
+          <div class="pane" id="pane-crew"></div>
+          <div class="keys"><span><kbd>←</kbd><kbd>→</kbd> day</span><span><kbd>↑</kbd><kbd>↓</kbd> reading</span><span><kbd>J</kbd><kbd>K</kbd> flag</span><span><kbd>E</kbd> events</span></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="view" id="view-evidence">
+      <main class="ov doc" id="evidence"></main>
+      <footer class="foot"><div class="in"><span>Data from the Volve field, made available by Equinor and the Volve licence partners under the Equinor Open Data Licence. Code under the Apache License 2.0.</span><a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i sm"><use href="#i-code"/></svg>Code and method on GitHub</a></div></footer>
+    </section>
+
+    <section class="view" id="view-rules">
+      <main class="ov doc" id="rules"></main>
+      <footer class="foot"><div class="in"><span>Data from the Volve field, made available by Equinor and the Volve licence partners under the Equinor Open Data Licence. Code under the Apache License 2.0.</span><a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i sm"><use href="#i-code"/></svg>Code and method on GitHub</a></div></footer>
+    </section>
+  </div>
+</div>
+
+<nav class="tabbar" aria-label="Views">
+  <a href="#overview" data-view="overview"><svg class="i lg"><use href="#i-overview"/></svg>Overview</a>
+  <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg>Explore</a>
+  <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg>Evidence</a>
+  <a href="#rules" data-view="rules"><svg class="i lg"><use href="#i-rules"/></svg>Rules</a>
+</nav>
+</body>
+</html>

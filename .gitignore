@@ -8,3 +8,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 output/
+viewer/node_modules/
+viewer/dist/
+viewer/public/data/

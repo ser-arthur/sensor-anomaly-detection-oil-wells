@@ -9,3 +9,6 @@ in data/drilling_reports/, are Equinor's files as published in the Volve data
 village, unchanged. They are not covered by the Apache License; they remain
 under Equinor's licence, as do the excerpts from the reports quoted in
 events/well_events.csv and review/well_records.csv.
+
+The viewer in viewer/ uses the IBM Plex Sans and IBM Plex Mono typefaces,
+by IBM, under the SIL Open Font License 1.1.

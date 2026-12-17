@@ -1,0 +1,97 @@
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "./style.css";
+
+import { readColours } from "./chart";
+import { loadField } from "./data";
+import { $, el, icon } from "./dom";
+import { bindExplore, openExplore, redrawExplore } from "./explore";
+import { parseHash, type View } from "./model";
+import { renderOverview } from "./overview";
+import { renderEvidence, renderRules } from "./reference";
+import type { Field } from "./types";
+
+const root = document.documentElement;
+const TITLES: Record<View, string> = { overview: "Overview", explore: "Explore", evidence: "Evidence", rules: "Rules" };
+
+function crumbs(view: View, detail?: string): void {
+  const box = $("crumbs");
+  box.textContent = "";
+  const parts: [string, boolean][] = [["Volve", true], [TITLES[view], !!detail]];
+  if (detail) parts.push([detail, false]);
+  parts.forEach(([text, hideOnPhone], i) => {
+    if (i) {
+      const chevron = icon("chev-r");
+      if (hideOnPhone || parts[i - 1][1]) chevron.classList.add("hide-p");
+      box.append(chevron);
+    }
+    box.append(el(i === parts.length - 1 ? "b" : "span", hideOnPhone ? "hide-p" : null, text));
+  });
+}
+
+let lastView: View | null = null;
+
+function show(field: Field, scroll: boolean): void {
+  readColours();
+  const route = parseHash(location.hash);
+  document.querySelectorAll<HTMLElement>(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + route.view));
+  document.querySelectorAll<HTMLElement>("[data-view]").forEach((a) => {
+    if (a.dataset.view === route.view) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  document.title = (route.view === "overview" ? "" : TITLES[route.view] + ", ") + "Volve Well Surveillance";
+  if (route.view === "explore") {
+    crumbs("explore", route.well);
+    openExplore(field, route).then(() => crumbs("explore", parseHash(location.hash).well));
+  } else if (route.view === "evidence") {
+    crumbs("evidence");
+    renderEvidence(route.section);
+  } else if (route.view === "rules") {
+    crumbs("rules");
+    renderRules(field, route.section);
+  } else {
+    crumbs("overview");
+    renderOverview(field);
+  }
+  if (scroll && (route.view !== lastView || !route.section) && route.view !== "explore") window.scrollTo(0, 0);
+  if (scroll && route.view === "explore" && lastView !== "explore") window.scrollTo(0, 0);
+  lastView = route.view;
+}
+
+function redraw(field: Field): void {
+  readColours();
+  const view = parseHash(location.hash).view;
+  if (view === "overview") renderOverview(field);
+  if (view === "explore") redrawExplore();
+}
+
+async function start(): Promise<void> {
+  const saved = localStorage.getItem("theme");
+  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  const [field] = await Promise.all([
+    loadField(),
+    Promise.all(["400 13px 'IBM Plex Sans'", "500 14px 'IBM Plex Sans'", "400 11px 'IBM Plex Mono'", "500 13px 'IBM Plex Mono'"].map((f) => document.fonts.load(f))),
+  ]);
+  bindExplore();
+  addEventListener("hashchange", () => show(field, true));
+  let wait = 0;
+  addEventListener("resize", () => {
+    clearTimeout(wait);
+    wait = setTimeout(() => redraw(field), 120);
+  });
+  $("theme").onclick = () => {
+    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
+    localStorage.setItem("theme", root.dataset.theme);
+    redraw(field);
+  };
+  show(field, false);
+  document.body.classList.add("ready");
+}
+
+start().catch((error: unknown) => {
+  const box = el("div", "failed-load");
+  box.append(el("b", null, "The data could not be loaded."), el("span", null, String(error)));
+  document.body.prepend(box);
+});
