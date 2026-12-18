@@ -40,7 +40,7 @@ function build(field: Field): void {
     }
     kpis.append(card);
   };
-  kpi("layers", "Readings labelled", count(field.readings), "One well, one channel, one day", true);
+  kpi("layers", "Readings labelled", count(field.readings), "One value for one well on one day", true);
   kpi("t-valid", "Usable as they are", percent(valid, total), count(valid) + " labelled valid");
   kpi("logo", "Wells", String(field.wells.length), producers + " producers, " + (field.wells.length - producers) + " water injectors");
   kpi("rules", "Rules", String(Object.keys(field.rules).filter((r) => r.startsWith("R")).length), "Each finds one kind of fault");

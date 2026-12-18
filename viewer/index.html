@@ -72,8 +72,8 @@
     <div class="logo" title="Volve Well Surveillance"><svg class="i"><use href="#i-logo"/></svg></div>
     <a href="#overview" data-view="overview"><svg class="i lg"><use href="#i-overview"/></svg><span class="tip">Overview</span></a>
     <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg><span class="tip">Explore<small>E</small></span></a>
-    <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg><span class="tip">Evidence</span></a>
     <a href="#rules" data-view="rules"><svg class="i lg"><use href="#i-rules"/></svg><span class="tip">Rules</span></a>
+    <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg><span class="tip">Evidence</span></a>
     <a class="locked" aria-disabled="true"><svg class="i lg"><use href="#i-trend"/></svg><span class="tip">Behaviour<small>after stage 2</small></span></a>
     <span class="sp"></span>
     <button class="ra" type="button" id="theme" aria-label="Switch theme"><svg class="i lg"><use href="#i-theme"/></svg><span class="tip">Light or dark</span></button>
@@ -93,7 +93,7 @@
           <div>
             <span class="eyebrow"><svg class="i sm"><use href="#i-logo"/></svg>Equinor's Volve field, Norwegian North Sea, 2008 to 2016</span>
             <h1>Sensor anomaly detection for oil wells.</h1>
-            <p class="lede">Volve Well Surveillance tells a faulty reading from a real change in the well. Every daily reading from the seven wells of Equinor's Volve field carries a label saying whether it can be trusted, and why.</p>
+            <p class="lede">This is an open-source study of the pressures, temperatures and volumes recorded each day for the seven wells of Equinor's Volve field, in the Norwegian North Sea, from 2008 to 2016. Over a well's life, its record mixes three things: the well behaving normally, faults in the readings themselves, and real changes in the well that nobody planned. The study aims to tell the three apart and label every reading, so that a model can learn from a record that can be trusted.</p>
           </div>
           <div class="ov-cta">
             <a class="btn primary" href="#explore">Explore the wells<svg class="i"><use href="#i-arrow-r"/></svg></a>
@@ -104,25 +104,25 @@
         <section class="contrast" aria-label="Two kinds of anomaly">
           <div class="card pair">
             <div class="card-h"><span class="tchip" data-chip="failed"></span><h2>A faulty reading</h2><span class="end sub-r num">F-12, downhole pressure</span></div>
-            <div class="body"><canvas id="pair-a"></canvas><p>On 12 October 2010 F-12's downhole gauge fails. It reads zero for the next six years while the well keeps producing. <b>The number is wrong.</b></p><a class="btn sm" href="#explore/F-12/dhp/2010-10-12">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
+            <div class="body"><canvas id="pair-a"></canvas><p>On 12 October 2010 F-12's downhole gauge fails. It reads zero for the next six years while the well keeps producing, so <b>every one of those zeros is wrong.</b></p><a class="btn sm" href="#explore/F-12/dhp/2010-10-12">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
           </div>
           <div class="vs">or</div>
           <div class="card pair">
-            <div class="card-h"><span class="tchip" data-chip="valid"></span><h2>A real change in the well</h2><span class="end sub-r num">F-15 D, downhole temperature</span></div>
-            <div class="body"><canvas id="pair-b"></canvas><p>On 10 July 2016 F-15 D is killed with cold seawater before it is plugged. The gauge cools by 58 °C and both pressures jump. <b>The readings are right,</b> and they stay valid with a note.</p><a class="btn sm" href="#explore/F-15 D/dht/2016-07-10">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
+            <div class="card-h"><span class="tchip" data-chip="valid"></span><h2>A planned change in the well</h2><span class="end sub-r num">F-15 D, downhole temperature</span></div>
+            <div class="body"><canvas id="pair-b"></canvas><p>On 10 July 2016 the crew pumps cold seawater into F-15 D to stop it flowing, the first step in sealing the well for good. The gauge cools by 58 °C and both pressures jump. <b>The readings are right,</b> and they stay valid with a note.</p><a class="btn sm" href="#explore/F-15 D/dht/2016-07-10">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
           </div>
         </section>
-        <p class="contrast-cap"><svg class="i sm"><use href="#i-info"/></svg>Both look like anomalies. The labels say which is which, and why, so that a change in a well can be trusted when it is found.</p>
+        <p class="contrast-cap"><svg class="i sm"><use href="#i-info"/></svg>On a chart, both look like something went wrong, and only the first is a fault. Telling the two apart is the first stage of the study.</p>
 
         <ol class="aims">
           <li class="card aim">
             <span class="n">1</span>
-            <div><h2>Find the faulty readings</h2><p>Gauges that failed or stuck, a recording system that stopped, volumes booked wrongly. Every reading gets a label saying whether it can be used, and why.</p></div>
+            <div><h2>Find the faulty readings</h2><p>Rules, one for each kind of fault, look for gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. Every reading is then labelled with whether it can be trusted, and why. A real change in a well, such as a shut-in or a restart, stays trusted.</p></div>
             <span class="state"><svg class="i sm"><use href="#i-t-valid"/></svg><span class="num" id="aim-n"></span> readings labelled</span>
           </li>
           <li class="card aim">
             <span class="n">2</span>
-            <div><h2>Detect changes in how the wells behave</h2><p>A pressure falling faster than expected, or water arriving early, found in the readings labelled valid.</p></div>
+            <div><h2>Find unplanned changes in the wells</h2><p>A model is trained for each well on its trusted readings, and learns how that well's pressures, temperatures and rates normally move together. It can then estimate one reading, such as the downhole pressure, from the others on the same day. When the measured reading is far from that estimate, the well is doing something its own history doesn't explain. That may be a real change, such as water arriving earlier than expected.</p></div>
             <span class="state muted"><svg class="i sm"><use href="#i-lock"/></svg>Second stage, in progress</span>
           </li>
         </ol>
@@ -147,15 +147,15 @@
         <div class="sec-title"><h2>Start with a case</h2><p>Five readings that show what the labels are for.</p></div>
         <div class="cases" id="cases"></div>
 
-        <div class="sec-title" id="evidence-anchor"><h2>How the labels were checked</h2><p>The rules were written from our own reading of the data, so they were tested four ways.</p></div>
+        <div class="sec-title" id="evidence-anchor"><h2>How the labels were checked</h2><p>The rules were written from our own reading of the data, which on its own only shows what we expected to find. So they were tested four ways.</p></div>
         <div class="ev-grid">
-          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-flask"/></svg></div><span class="step">1. Planted faults</span><div class="m">5 of 7<small>kinds caught every time</small></div><p>Faults added on purpose to clean data. The misses in the other two look like real changes. 6 false flags in about 40,000 clean readings per kind.</p><a href="#evidence/planted">How the faults were planted<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
-          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-bot"/></svg></div><span class="step">2. Blind review</span><div class="m">0 of 80<small>passed readings judged a fault</small></div><p>Two AI agents judged 377 readings without seeing the rules. After the rules changed in answer, neither found a fault among the readings the rules passed.</p><a href="#evidence/review">What the agents found<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
-          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-clip"/></svg></div><span class="step">3. The crew's records</span><div class="m">29 of 30<small>readings agree</small></div><p>Equinor's 466 daily drilling reports, written at the time, set against the labels of the readings they describe.</p><a href="#evidence/crew">The readings and the reports<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
-          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-hat"/></svg></div><span class="step">4. An engineer's check</span><div class="m">R2, R4, R11<small>every flag held</small></div><p>An offshore oil and gas engineer labelled a random sample from the second round, and found no fault among the readings the rules passed.</p><a href="#evidence/engineer">The engineer's labels<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-flask"/></svg></div><span class="step">1. Planted faults</span><div class="m">5 of 7<small>kinds caught every time</small></div><p>Faults were added on purpose to clean stretches of the data. In the two kinds that weren't always caught, most misses look like a real change in the well. About 40,000 untouched readings were checked for each kind, and across all seven, 6 were flagged by mistake.</p><a href="#evidence/planted">How the faults were planted<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-bot"/></svg></div><span class="step">2. Blind review</span><div class="m">0 of 80<small>passed readings judged a fault</small></div><p>Two AI agents each judged 377 readings without seeing the rules. After the rules were changed in answer to the first round, neither found a fault among the readings the rules passed.</p><a href="#evidence/review">What the agents found<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-clip"/></svg></div><span class="step">3. The crew's records</span><div class="m">22 of 23<small>readings that didn't shape a rule agree</small></div><p>Equinor's 466 daily drilling reports, written by the crew at the time, were set against the labels of the readings they describe.</p><a href="#evidence/crew">The readings and the reports<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
+          <div class="card ev"><div class="ic"><svg class="i"><use href="#i-hat"/></svg></div><span class="step">4. An engineer's check</span><div class="m">18 of 18<small>passed readings judged sound</small></div><p>An offshore oil and gas engineer labelled a random sample from the second round, with the same evidence the agents had, and found no fault among the readings the rules passed.</p><a href="#evidence/engineer">The engineer's labels<svg class="i sm"><use href="#i-arrow-r"/></svg></a></div>
         </div>
       </main>
-      
+      <footer class="foot"><div class="in"><span>Data from the Volve field, made available by Equinor and the Volve licence partners under the Equinor Open Data Licence. Code under the Apache License 2.0.</span><a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i sm"><use href="#i-code"/></svg>Code and method on GitHub</a></div></footer>
     </section>
 
     <section class="view" id="view-explore">
@@ -259,8 +259,8 @@
 <nav class="tabbar" aria-label="Views">
   <a href="#overview" data-view="overview"><svg class="i lg"><use href="#i-overview"/></svg>Overview</a>
   <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg>Explore</a>
-  <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg>Evidence</a>
   <a href="#rules" data-view="rules"><svg class="i lg"><use href="#i-rules"/></svg>Rules</a>
+  <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg>Evidence</a>
 </nav>
 </body>
 </html>

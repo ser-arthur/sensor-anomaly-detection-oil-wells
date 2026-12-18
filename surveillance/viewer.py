@@ -104,7 +104,7 @@ EXAMPLES = [
         "end": "2011-01-31",
     },
     {
-        "title": "Two wells killed in July 2016",
+        "title": "Seawater pumped in to stop two wells",
         "well": "F-15 D",
         "channel": "dht",
         "date": "2016-07-10",
@@ -112,7 +112,7 @@ EXAMPLES = [
         "end": "2016-09-17",
     },
     {
-        "title": "The data system stops for three days",
+        "title": "The recording system stops for three days",
         "well": "F-14",
         "channel": "dht",
         "date": "2014-08-23",
@@ -120,7 +120,7 @@ EXAMPLES = [
         "end": "2014-09-25",
     },
     {
-        "title": "F-14's wellhead after its tree is lifted",
+        "title": "F-14's wellhead, with nothing left to measure",
         "well": "F-14",
         "channel": "whp",
         "date": "2016-08-20",

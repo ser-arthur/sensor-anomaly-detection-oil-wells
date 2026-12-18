@@ -110,7 +110,7 @@ REASONS = {
         "R11",
         SUSPECT,
         "The same value as the day before, on a day when three or more wells repeated every working reading: the "
-        "data system held its values, and the day's readings were never recorded.",
+        "recording system held its values, and the day's readings were never recorded.",
     ),
     "allocated_gas": Reason(
         "R12",

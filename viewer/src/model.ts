@@ -18,7 +18,7 @@ export const MEANS: Record<Trust, string> = {
   from_failed_input: "Calculated from a reading that failed, is suspect or is missing.",
   failed: "The instrument gave no reading. The file still holds a number here, usually a zero.",
   missing: "No value recorded.",
-  not_fitted: "The well has no such instrument in this role, or the channel reads exactly zero for the whole role.",
+  not_fitted: "The well has no such instrument in this role, or every reading of that kind is exactly zero for the whole role.",
 };
 
 /** The trust labels a reading with a value can have, from usable to not, in the order they are shown. */
@@ -241,4 +241,21 @@ export function parseHash(hash: string): Route {
 
 export function exploreHash(well: string, channel: string, date: string, events = false): string {
   return "#explore/" + well + "/" + channel + "/" + date + (events ? "/events" : "");
+}
+
+/** A piece of text, or a rule code found in it. */
+export type Part = string | { code: string };
+
+/** Splits text at each rule code, R1 to R13 and E1 to E4, so the codes can be shown as links to their rules. */
+export function ruleParts(text: string): Part[] {
+  const parts: Part[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\b(R(?:1[0-3]|[1-9])|E[1-4])\b/g)) {
+    const at = m.index ?? 0;
+    if (at > last) parts.push(text.slice(last, at));
+    parts.push({ code: m[1] });
+    last = at + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
 }

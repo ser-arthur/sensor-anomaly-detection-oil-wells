@@ -8,6 +8,7 @@ import {
   parseHash,
   reasonsAt,
   roleText,
+  ruleParts,
   rulesOf,
   runs,
   snippetSeries,
@@ -133,5 +134,24 @@ describe("axis and labels", () => {
     expect(roleText("F-12", "Producer")).toBe("Producer");
     expect(roleText("F-4", "Water injector")).toBe("Water injector");
     expect(roleText("F-5", "Water injector, then a producer from April 2016")).toBe("Injector, then producer");
+  });
+});
+
+describe("rule codes in text", () => {
+  it("splits out each code from R1 to R13 and E1 to E4, keeping the text between", () => {
+    expect(ruleParts("R13 caught 70 of 96, R3's flags held, R1 and E4 too. R14, ER1 and R0 stay text.")).toEqual([
+      { code: "R13" },
+      " caught 70 of 96, ",
+      { code: "R3" },
+      "'s flags held, ",
+      { code: "R1" },
+      " and ",
+      { code: "E4" },
+      " too. R14, ER1 and R0 stay text.",
+    ]);
+  });
+
+  it("gives back text with no code whole", () => {
+    expect(ruleParts("Every planted fault of five kinds was caught.")).toEqual(["Every planted fault of five kinds was caught."]);
   });
 });

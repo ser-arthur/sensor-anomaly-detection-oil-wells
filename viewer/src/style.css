@@ -162,8 +162,10 @@ table.wt .r { text-align: right; }
 .wname .ic { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; background: var(--raise-2); color: var(--ink-2); }
 .wname small { display: block; color: var(--ink-3); font-weight: 400; font-size: 12px; }
 .hbar { display: flex; gap: 1px; height: 6px; width: 160px; border-radius: 2px; overflow: hidden; }
-.sec-title { display: flex; align-items: baseline; justify-content: space-between; margin: 36px 0 12px; }
-.sec-title h2 { font-size: 18px; font-weight: 500; margin: 0; }
+.sec-title { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; margin: 36px 0 12px; }
+.sec-title h2 { font-size: 18px; font-weight: 500; margin: 0; flex: none; }
+.sec-title.stack { flex-direction: column; align-items: flex-start; gap: 6px; }
+.sec-title.stack p { max-width: 72ch; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .sec-title p { color: var(--ink-3); margin: 0; font-size: 13px; }
 .cases { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .case { display: flex; flex-direction: column; gap: 10px; padding: 14px; text-decoration: none; transition: border-color .12s, background .12s; }
@@ -456,6 +458,8 @@ body:not(.ready) .view { visibility: hidden; }
 .check-b li::before { content: ""; position: absolute; left: 2px; top: 0.65em; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
 .check-b .more { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 13px; text-decoration: none; }
 .check-b .more:hover { color: var(--ink); }
+.check-b .rl { text-underline-offset: 2px; text-decoration-color: var(--ink-3); }
+.check-b .rl:hover { text-decoration-color: var(--ink); }
 .rule-legend { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 16px 0 0; }
 .rule { margin: 0 0 12px; scroll-margin-top: 72px; }
 .rule-h { display: flex; align-items: center; gap: 12px; padding: 16px 20px 0; }
@@ -467,6 +471,7 @@ body:not(.ready) .view { visibility: hidden; }
 .reasons li { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; align-items: start; }
 .reasons li p { margin: 2px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .reasons .verdict { font-size: 12px; color: var(--ink-2); border: 1px solid var(--hair-2); border-radius: 999px; padding: 2px 10px; justify-self: start; }
+.rule-note { margin: 10px 0 0; padding: 0 20px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 .rule-f { display: flex; align-items: center; gap: 14px; padding: 14px 20px 16px; margin-top: 12px; border-top: 1px solid var(--hair); }
 .rule-f .hbar { width: 160px; flex: none; }
 .rule-f .split { color: var(--ink-3); font-size: 12.5px; flex: 1; min-width: 0; }

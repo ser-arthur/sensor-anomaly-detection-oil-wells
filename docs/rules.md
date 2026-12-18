@@ -86,7 +86,7 @@ Each rule, what it checks, what it finds in the Volve file, the reason codes it 
 
 ### R11 Field-wide hold
 
-- **Checks:** three or more wells repeat every working pressure and temperature from the day before, to 0.001. The data system held its values, and the day was never recorded.
+- **Checks:** three or more wells repeat every working pressure and temperature from the day before, to 0.001. The recording system held its values, and the day was never recorded.
 - **Channels:** downhole pressure and temperature, wellhead pressure and temperature.
 - **Trust and reason code:** suspect, `field_hold`.
 - **Finds:** 5 days, 90 readings: 22 to 24 August 2014 and 18 and 19 January 2015, on F-1 C, F-11, F-14 and F-15 D, and on F-12's wellhead pair. On 6 and 7 August and 2 September 2016, three wells repeat readings on the same day, each for its own reason: F-15 D's frozen gauge, F-14's wellhead pressure after its tree was lifted, and a single held temperature on F-11 in August and on F-5 in September, while their other readings moved. Those days don't count as a hold.
@@ -222,8 +222,8 @@ Equinor's daily drilling reports for the seven wells are in `data/drilling_repor
 |---|---|---|---|---|---|
 | C01 | F-15 D, 10 July 2016, downhole temperature | 45.8 | valid (pumped_in) | 00:30, `15_9_F_15_D_2016_07_11.xml`: "Continued pumping sea water. Pressure 60-80 bar, 1300l/min." | Confirms. Seawater bullheaded from 00:30 to 17:30, 1,370 m³ in all, then cement down the tubing: the cold reading is the well's. |
 | C02 | F-15 D, 11 July 2016, downhole pressure | 338.7 | valid (pumped_in) | 13:15, `15_9_F_15_D_2016_07_12.xml`: "Checked pressure on DHPG to confirm DHSV is closed." | Confirms. Waiting on cement and testing the plug to 320 bar, with the crew reading the gauge. |
-| C03 | F-15 D, 12 July 2016, downhole temperature | 89.6 | valid (pumped_in) | 07:00, `15_9_F_15_D_2016_07_13.xml`: "Cut control lines in multibowl." | Confirms. The gauge worked until its cable was cut that morning. From the next day the data system held its last value, so this day's average probably includes some of it. |
-| C04 | F-15 D, 14 July 2016, downhole pressure | 345.9 | suspect (flat_value, held_value) | 07:00, `15_9_F_15_D_2016_07_13.xml`: "Cut control lines in multibowl." | Confirms. With its cable cut on 12 July, the gauge sent nothing; the value is held by the data system. |
+| C03 | F-15 D, 12 July 2016, downhole temperature | 89.6 | valid (pumped_in) | 07:00, `15_9_F_15_D_2016_07_13.xml`: "Cut control lines in multibowl." | Confirms. The gauge worked until its cable was cut that morning. From the next day the recording system held its last value, so this day's average probably includes some of it. |
+| C04 | F-15 D, 14 July 2016, downhole pressure | 345.9 | suspect (flat_value, held_value) | 07:00, `15_9_F_15_D_2016_07_13.xml`: "Cut control lines in multibowl." | Confirms. With its cable cut on 12 July, the gauge sent nothing; the value is held by the recording system. |
 | C05 | F-14, 30 July 2016, downhole temperature | 90.8 | valid (pumped_in) | 19:30, `15_9_F_14_2016_07_31.xml`: "bullheaded remaining 6,2m3 of wash pill followed by 208 m3 SW." | Confirms. Seawater bullheaded from 19:30 to 22:45, then cement. |
 | C06 | F-14, 31 July 2016, downhole pressure | 334.7 | valid (pumped_in) | 12:15, `15_9_F_14_2016_08_01.xml`: "pressure tested cement plug to 300bar / 10min." | Confirms. Waiting on cement and testing the plug, with the crew reading the gauge. |
 | C07 | F-14, 1 August 2016, downhole pressure | 140.1 | suspect (cold_reading) | 00:00, `15_9_F_14_2016_08_02.xml`: "Read 274 bar on DHPG" | Confirms. The gauge read 274 bar at midnight and its cable was cut from 11:00: the day's 140.1 bar is a part-day average with zeros. R6 flags it as cold; the cause is the part day. |

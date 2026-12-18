@@ -99,6 +99,9 @@ def test_the_records_findings():
     used = evidence[evidence["used_in_rule"] == "yes"]
     assert used["id"].tolist() == ["C09", "C22", "C23", "C24", "C25", "C26", "C27"]
     assert used.groupby("rule").size().to_dict() == {"R1": 1, "R2": 5, "R3": 1}
+    independent = evidence[evidence["used_in_rule"] == "no"]
+    assert len(independent) == 23
+    assert (independent["finding"] == "confirms").sum() == 22
 
 
 def test_the_flat_pressure_check_is_confirmed_beyond_the_case_that_prompted_it():

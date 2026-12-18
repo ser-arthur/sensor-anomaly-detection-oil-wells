@@ -20,7 +20,7 @@ def test_r10_water_cut_on_those_days_is_from_a_failed_input(table):
     assert keys(cut) == [("F-12", "2008-05-24"), ("F-12", "2008-05-25"), ("F-12", "2008-11-22")]
 
 
-def test_r11_the_data_system_held_every_reading_on_five_wells_on_five_days(table):
+def test_r11_the_recording_system_held_every_reading_on_five_wells_on_five_days(table):
     held = table[table["reasons"].str.split(",").map(lambda r: "field_hold" in r)]
     assert sorted(set(held["date"].dt.strftime("%Y-%m-%d"))) == [
         "2014-08-22",

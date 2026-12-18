@@ -1,4 +1,4 @@
-"""Rule R11: days the data system held its values for the whole field.
+"""Rule R11: days the recording system held its values for the whole field.
 
 A well holds on a day when every one of its measured readings that is above
 zero (downhole and wellhead pressure and temperature), and at least two of

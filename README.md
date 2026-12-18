@@ -1,6 +1,10 @@
 # Volve Well Surveillance
 
-Volve Well Surveillance is an open-source Python project for sensor anomaly detection in oil wells: it tells a faulty reading from a real change in the well. It works on the daily production data from Equinor's Volve field, which Equinor released to the public in 2018.
+This is an open-source study of sensor anomaly detection in oil wells, using the daily production data from Equinor's Volve field, released to the public in 2018.
+
+A model can only learn how a well normally behaves if it is trained on readings that can be trusted. Over a well's life, though, its record mixes three kinds of reading. Some show the well behaving normally, including planned shut-ins and restarts. Some are faulty, such as the zeros from a downhole gauge that had failed, or the values a stopped recording system carried forward from the day before. And some are correct readings that show the well changing in a way nobody planned, such as water arriving from the reservoir sooner than expected.
+
+The study aims to separate the three and give every reading a label that says which it is, and why. A record labelled this way can be used to train a model on the trusted readings, and to test it on faults and changes that are already known.
 
 Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/volve-well-surveillance/).
 
@@ -10,17 +14,19 @@ Volve is an oil field in the Norwegian North Sea, operated by Statoil, now Equin
 
 The daily production file has a row for each well on each day. It records the hours the well was on stream, the pressures and temperatures from gauges downhole and at the wellhead, the annulus pressure, the choke setting and the pressure drop across it, and the oil, gas and water produced or the water injected.
 
-## What the project is for
+Each number in the file is a reading: one value for one well on one day, such as F-14's wellhead pressure on 3 March 2009. The file has 15,634 rows. Adding three values calculated from them, such as the water cut, gives 149,866 readings with a value.
 
-The project has two aims. The first is to find faults in the data itself: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. The second is to detect changes in how the wells behave, such as a pressure falling faster than expected or water arriving early.
+## The two aims
+
+The three kinds of reading are separated in two steps, one for each aim. The first aim is to find the faulty readings: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. What is left are readings that can be trusted, and the second aim is to look among them for changes in the wells that nobody planned, such as a pressure falling faster than expected or water arriving early.
 
 ## Finding faults in the data
 
 ### Why this comes first
 
-A faulty reading can look like a change in the well. For example, when F-12's downhole gauge failed in October 2010, it reported zero for the next six years. A gauge that worked for part of a day reports an average that counts the missing hours as zero. A value calculated from a failed gauge looks like a real number: after F-12's failure, its tubing pressure drop, downhole minus wellhead pressure, shows the wellhead pressure itself.
+A faulty reading can look like a change in the well. When F-12's downhole gauge failed in October 2010, it reported zero for the next six years. To a search for changes, that looks like a well that lost all its pressure overnight. A gauge that worked for only part of a day reports an average that counts the missing hours as zero, so its reading falls as if the pressure had dropped. And a value calculated from a failed gauge looks like a real number: after F-12's failure, its tubing pressure drop, downhole minus wellhead pressure, shows the wellhead pressure itself. A search for changes in the wells, run before the faults are found, finds these first.
 
-The reverse is also true. Wells are shut in, restarted and choked back, and those real changes can look like faults. So the checks have to find the faults without flagging the real changes, since the real changes are what the second aim looks for.
+The reverse is also true. Wells are shut in, restarted and choked back, and those real changes can look like faults. So the rules have to find the faults without flagging the real changes, since the changes are what the second aim looks for.
 
 ### The rules
 
@@ -42,27 +48,17 @@ To find faults in the data, thirteen rules were developed, each looking for one 
 | R12 Allocated gas | Gas booked with one ratio shared across wells |
 | R13 Level shift | A downhole gauge back from an outage reading several bar off |
 
+Not every rule finds a fault. R5, and R6 when cold fluid was pumped into a shut-in well, add a note to a reading that is right, so that a real event isn't mistaken for a fault.
+
 [docs/rules.md](docs/rules.md) has each rule's thresholds, what it finds in the file, and its tests.
 
 ### Labelling each reading
 
-A reading is one value for one well on one day, such as F-14's wellhead pressure on 3 March 2009. Every reading in the file is given two labels, and the reasons behind them:
+Every reading is given two labels, and the reasons behind them:
 
 - **Context:** what the well was doing that day, such as flowing or shut in.
 - **Trust:** whether the reading can be used, from `valid` to `failed`.
 - **Reasons:** the rule findings that set the trust label, such as `failed_gauge`.
-
-This is how a few readings look in the labelled table:
-
-| Well | Date | Reading | Value | Context | Trust | Reasons |
-|---|---|---|---|---|---|---|
-| F-12 | 16 March 2009 | Downhole pressure | 290.4 bar | `flowing_part` | `valid` | |
-| F-12 | 1 January 2011 | Downhole pressure | 0.0 bar | `flowing` | `failed` | `failed_gauge` |
-| F-12 | 1 January 2011 | Tubing pressure drop | 52.8 bar | `flowing` | `from_failed_input` | `from_failed_input` |
-| F-12 | 1 January 2011 | Gas | 213,709 Sm³ | `flowing` | `allocated` | `allocated_gas` |
-| F-14 | 20 August 2016 | Wellhead pressure | 10.9 bar | `shut_in` | `suspect` | `flat_value` |
-
-By January 2011, F-12's downhole gauge had failed, so its zero is `failed`, and the tubing pressure drop worked out from it is `from_failed_input`. Its gas that day was booked with a ratio shared with other wells, so it is `allocated`. F-14's wellhead pressure in August 2016 stayed flat for weeks after the equipment at the top of the well had been removed, so it is `suspect`.
 
 The context labels are:
 
@@ -87,7 +83,19 @@ The trust labels, from most usable to least, are:
 | `from_failed_input` | Calculated from a reading that failed, is suspect or is missing |
 | `failed` | The instrument gave no reading. The file still holds a number there, usually a zero |
 | `missing` | No value recorded |
-| `not_fitted` | The well has no such instrument, or the channel reads exactly zero for the whole time the well is a producer or an injector |
+| `not_fitted` | The well has no such instrument, or every reading of that kind is exactly zero for the whole time the well is a producer or an injector |
+
+This is how a few readings look in the labelled table:
+
+| Well | Date | Reading | Value | Context | Trust | Reasons |
+|---|---|---|---|---|---|---|
+| F-12 | 16 March 2009 | Downhole pressure | 290.4 bar | `flowing_part` | `valid` | |
+| F-12 | 1 January 2011 | Downhole pressure | 0.0 bar | `flowing` | `failed` | `failed_gauge` |
+| F-12 | 1 January 2011 | Tubing pressure drop | 52.8 bar | `flowing` | `from_failed_input` | `from_failed_input` |
+| F-12 | 1 January 2011 | Gas | 213,709 Sm³ | `flowing` | `allocated` | `allocated_gas` |
+| F-14 | 20 August 2016 | Wellhead pressure | 10.9 bar | `shut_in` | `suspect` | `flat_value` |
+
+By January 2011, F-12's downhole gauge had failed, so its zero is `failed`, and the tubing pressure drop worked out from it is `from_failed_input`. Its gas that day was booked with a ratio shared with other wells, so it is `allocated`. F-14's wellhead pressure in August 2016 stayed flat for weeks after the equipment at the top of the well had been removed, so it is `suspect`.
 
 No reading is deleted. A reading that can't be used stays in the table, with its trust label and the reasons for it. A real change in a well, such as a shut-in or a restart, keeps the label `valid`.
 
@@ -102,7 +110,7 @@ The rules were written from our own reading of the data, so on their own they on
 - R10 only acts on a day's water more than five times the usual. 44 of the 97 added volumes were that large, and it caught 37 of them.
 - About 40,000 readings the edits didn't touch were checked for each kind of fault. Across all seven kinds, the rules flagged 6 of them by mistake.
 
-**2. Blind review.** Two AI agents, each briefed as a petroleum engineer, judged real readings without seeing the rules. Each labelled 200 readings in a first round. The rules were then changed in answer, and each agent labelled 177 new readings in a second round. Only the rules whose flags need judgement were reviewed: R2 at the wellhead, R3, R4, R5, R6, R9, R10 and R11. The others find things that are certain, such as a downhole pressure of zero.
+**2. Blind review.** We chose the planted faults ourselves, so they only show that the rules catch what we expected. To test the rules on real readings, two AI agents, Agent A and Agent B, each briefed as a petroleum engineer, judged readings without seeing the rules. Each labelled 200 readings in a first round. The rules were then changed in answer, and each agent labelled 177 new readings in a second round. Only the rules whose flags need judgement were reviewed: R2 at the wellhead, R3, R4, R5, R6, R9, R10 and R11. The others find things that are certain, such as a downhole pressure of zero.
 
 - Both agents confirmed every flag from R4, R10 and R11, in both rounds.
 - In the first round, they showed that R5 and two of R9's checks mostly flagged readings that were right. They also pointed out the injectors' choke pressure drop, which reads zero every day. All of these led to changes in the rules.
@@ -110,7 +118,7 @@ The rules were written from our own reading of the data, so on their own they on
 - R3 is the weakest rule. The agents didn't confirm a third or more of its flags, mostly downhole temperatures holding steady while the well flowed.
 - The agents disagreed mainly on one question: whether a zero wellhead temperature is a fault, or the file's way of recording no reading.
 
-**3. The crew's records.** Equinor's daily drilling reports, written by the crew on each of the 466 days a rig worked on a well, were compared with the labels. They were read only after the second review round.
+**3. The crew's records.** The agents could only judge from the numbers in the file. Equinor's daily drilling reports say what actually happened: they were written by the crew on each of the 466 days a rig worked on a well, and were compared with the labels. They were read only after the second review round.
 
 - The reports agree with the labels on almost every reading and day checked against them.
 - They disagree in three places. Two of these led to new checks inside existing rules: R1 now flags a few days of readings standing alone, and R3 a pressure that stays flat for weeks. Both checks use only the production file, and both now catch their case.
@@ -128,7 +136,7 @@ His labels and notes are in `review/labels_engineer.csv`. [docs/how-it-works.md]
 
 ### The events layer
 
-An optional layer, off by default, adds 12 well events taken from the drilling reports, such as a Christmas tree lifted off a well or a gauge cable cut. These events cover 1,236 readings. Using the production file alone, the rules flag 1,215 of them. Before the reports were read, they flagged 848; the reports prompted the changes that closed most of the gap.
+An optional layer adds 12 well events taken from the drilling reports, such as a Christmas tree lifted off a well or a gauge cable cut. It is off by default so that the reports stay a test of the rules. With it on, they become an input to the readings they cover. These events cover 1,236 readings. Using the production file alone, the rules flag 1,215 of them. Before the reports were read, they flagged 848; the reports prompted the changes that closed most of the gap.
 
 For 276 of the flagged readings, the rules can only say that the reading looks wrong, and they label it `suspect`. The events say what happened, such as the gauge's cable being cut, so with the events those readings become `failed`.
 

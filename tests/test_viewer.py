@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from surveillance import data, events, trust, viewer
+from surveillance import data, events, records, review, trust, viewer
 from surveillance.rules import REASONS
 
 
@@ -142,3 +142,84 @@ def test_the_data_files_are_written_and_read_back(tables, tmp_path):
     for listed in field["wells"]:
         well = json.loads((tmp_path / "wells" / listed["file"]).read_text(encoding="utf-8"))
         assert well["name"] == listed["name"]
+
+
+def app_text() -> str:
+    """The words typed into the app's source: the page, and the code that writes Overview, Evidence and Rules."""
+    app = review.ROOT / "viewer"
+    files = [app / "index.html", app / "src" / "overview.ts", app / "src" / "reference.ts"]
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
+
+def planted_rows() -> list[list[str]]:
+    """The planted-fault table in rules.md. The run behind it takes minutes, so the table is its record here."""
+    text = (review.ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    section = text[text.index("## Planted faults") :]
+    section = section[: section.index("What the numbers mean")]
+    rows = [line.strip("|").split("|") for line in section.splitlines() if line.startswith("| ") and " of " in line]
+    return [[cell.strip() for cell in row] for row in rows]
+
+
+def test_the_figures_typed_into_the_app_are_held_by_their_sources(table):
+    page = app_text()
+    checks = {}
+
+    rows = planted_rows()
+    assert len(rows) == 7
+    caught = {row[1]: tuple(int(n) for n in row[2].split(" of ")) for row in rows}
+    every_time = sum(found == planted for found, planted in caught.values())
+    checks["planted kinds caught every time"] = every_time == 5 and "5 of 7" in page
+    checks["R13 on planted faults"] = caught["R13"] == (70, 96) and "caught 70 of 96" in page
+    checks["R10 on planted faults"] = (
+        caught["R10"] == (37, 97) and "the 97 added volumes" in page and "caught 37 of them" in page
+    )
+    checks["false flags"] = (
+        sum(int(row[5]) for row in rows) == 6
+        and "6 were flagged by mistake" in page
+        and "flagged 6 of them by mistake" in page
+    )
+    checks["clean readings per kind"] = (
+        all(abs(int(row[6].replace(",", "")) - 40_000) < 1_000 for row in rows) and "About 40,000" in page
+    )
+
+    sample, sample_2 = review.read_sample(), review.read_sample(review.SAMPLE_2_PATH)
+    checks["readings each agent judged"] = (
+        (len(sample), len(sample_2)) == (200, 177)
+        and "judged 377 readings" in page
+        and "Each labelled 200 readings" in page
+        and "177 new readings" in page
+    )
+    keyed = table.set_index(["well", "date", "channel"])["reasons"]
+    reasons = keyed.loc[list(zip(sample_2["well"], sample_2["date"], sample_2["channel"]))].to_numpy()
+    passed = sample_2[[review.group_of(c, r) == review.NO_FLAG for c, r in zip(sample_2["channel"], reasons)]]
+    faults = 0
+    for name in ["a", "b"]:
+        labels = pd.read_csv(review.ROOT / "review" / f"labels_agent_{name}_round2.csv").set_index("item")["label"]
+        faults += int(labels.loc[passed["item"]].eq("data_fault").sum())
+    checks["passed readings an agent judged a fault"] = (len(passed), faults) == (80, 0) and "0 of 80" in page
+
+    engineer = pd.read_csv(review.ROOT / "review" / "labels_engineer.csv")
+    scores = review.score(engineer, table, review.read_sample(review.SAMPLE_ENGINEER_PATH)).set_index("group")
+    sound = (int(scores.loc[review.NO_FLAG, "agree"]), int(scores.loc[review.NO_FLAG, "decided"]))
+    checks["passed readings the engineer judged sound"] = sound == (18, 18) and "18 of 18" in page
+
+    evidence = records.read_records()
+    independent = evidence[evidence["used_in_rule"] == "no"]
+    agree = (int((independent["finding"] == "confirms").sum()), len(independent))
+    checks["crew readings that agree"] = agree == (22, 23) and "22 of 23" in page and "29 of 30" not in page
+
+    reports = len(list((review.ROOT / "data" / "drilling_reports").glob("*.xml")))
+    checks["drilling reports"] = reports == 466 and "466 daily drilling reports" in page
+
+    dht = table[(table["well"] == "F-15 D") & (table["channel"] == "dht")].set_index("date")["value"]
+    cooled = dht[pd.Timestamp("2016-07-09")] - dht[pd.Timestamp("2016-07-10")]
+    checks["F-15 D cools"] = round(cooled) == 58 and "cools by 58 °C" in page
+
+    f12 = table[table["well"] == "F-12"]["date"]
+    years = (f12.max() - pd.Timestamp("2010-10-12")).days / 365.25
+    checks["F-12 reads zero"] = round(years) == 6 and "zero for the next six years" in page
+
+    failed = [name for name, ok in checks.items() if not ok]
+    print(f"{'FAIL' if failed else 'PASS'}: {len(checks) - len(failed)} of {len(checks)} app figures held, expected 12")
+    assert len(checks) == 12
+    assert not failed, failed

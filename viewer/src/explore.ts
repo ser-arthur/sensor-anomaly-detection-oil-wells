@@ -192,7 +192,7 @@ function renderStats(w: Well): void {
     card.append(head, v);
     box.append(card);
   };
-  stat("layers", "Readings with a value", count(total), w.order.length + " channels");
+  stat("layers", "Readings with a value", count(total), w.order.length + " kinds");
   stat("t-valid", "Valid", Math.round((100 * (sm.valid ?? 0)) / total) + "%", count(sm.valid ?? 0), trustColour("valid"));
   stat("t-failed", "Flagged", count(flaggedOf(sm)), count(sm.failed ?? 0) + " failed", trustColour("failed"));
   const crew = F.events.filter((e) => e.well === w.name).length + F.records.filter((r) => r.well === w.name).length;
