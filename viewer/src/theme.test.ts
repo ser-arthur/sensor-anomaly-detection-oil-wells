@@ -47,6 +47,14 @@ describe("the theme a visitor opens in", () => {
     expect(cases.filter(([, , storage]) => opensIn(storage) === "light")).toHaveLength(1);
   });
 
+  it("has a switch in the side rail and one in the phone's top bar, each offering light at first", () => {
+    const buttons = [...page.matchAll(/<button[^>]*\btheme-switch\b[^>]*>/g)].map((m) => m[0]);
+    expect(buttons).toHaveLength(2);
+    expect(buttons.filter((b) => b.includes('aria-label="Switch to the light theme"'))).toHaveLength(2);
+    expect(page.match(/<nav class="rail"[\s\S]*?<\/nav>/)?.[0]).toMatch(/\btheme-switch\b/);
+    expect(page.match(/<div class="end-p">[\s\S]*?<\/div>/)?.[0]).toMatch(/\btheme-switch\b/);
+  });
+
   it("can be switched each way, and the switch names the theme it leads to", () => {
     expect(themeSwitch("dark")).toEqual({ next: "light", label: "Switch to the light theme", tip: "Light theme" });
     expect(themeSwitch("light")).toEqual({ next: "dark", label: "Switch to the dark theme", tip: "Dark theme" });

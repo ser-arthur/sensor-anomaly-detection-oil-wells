@@ -62,11 +62,14 @@ function show(field: Field, scroll: boolean): void {
 
 const onScreen = (): Theme => (root.dataset.theme === "light" ? "light" : "dark");
 
-/** Puts a theme on screen, and labels the switch with the theme it leads to. */
+/** The theme switches: one in the side rail, and one in the top bar on phones, where the rail is hidden. */
+const switches = () => document.querySelectorAll<HTMLButtonElement>(".theme-switch");
+
+/** Puts a theme on screen, and labels each switch with the theme it leads to. */
 function setTheme(theme: Theme): void {
   root.dataset.theme = theme;
   const offer = themeSwitch(theme);
-  $("theme").setAttribute("aria-label", offer.label);
+  for (const button of switches()) button.setAttribute("aria-label", offer.label);
   $("theme-tip").textContent = offer.tip;
 }
 
@@ -90,16 +93,18 @@ async function start(): Promise<void> {
     clearTimeout(wait);
     wait = setTimeout(() => redraw(field), 120);
   });
-  $("theme").onclick = () => {
-    const next = themeSwitch(onScreen()).next;
-    setTheme(next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // Storage is blocked: the choice lasts until the page is reloaded.
-    }
-    redraw(field);
-  };
+  for (const button of switches()) {
+    button.onclick = () => {
+      const next = themeSwitch(onScreen()).next;
+      setTheme(next);
+      try {
+        localStorage.setItem(THEME_KEY, next);
+      } catch {
+        // Storage is blocked: the choice lasts until the page is reloaded.
+      }
+      redraw(field);
+    };
+  }
   // Paper is white, so the page prints in the light theme, charts included, then returns to the theme on screen.
   let beforePrint: Theme = "dark";
   addEventListener("beforeprint", () => {
