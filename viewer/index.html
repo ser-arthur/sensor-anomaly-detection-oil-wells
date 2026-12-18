@@ -1,12 +1,19 @@
 <!doctype html>
-<html lang="en-GB">
+<html lang="en-GB" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volve Well Surveillance</title>
 <meta name="description" content="Sensor anomaly detection for oil wells. Every daily reading from the seven wells of Equinor's Volve field carries a label saying whether it can be trusted, and why.">
-<meta name="color-scheme" content="dark light">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e6e6e6' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 3L7 21M12 3l5 18M8.6 15h6.8M9.7 10.5h4.6M4 21h16'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%2315191c'/%3E%3Cpath d='M12 3L7 21M12 3l5 18M8.6 15h6.8M9.7 10.5h4.6M4 21h16' fill='none' stroke='%23eceeef' stroke-width='2.4' stroke-linecap='round' transform='translate(3.6 3.6) scale(0.7)'/%3E%3C/svg%3E">
+<script>
+  // The page opens dark for every visitor. A visitor who chose light with the switch gets it back here,
+  // before the first paint, so the page does not flash dark first. If storage is blocked, it stays dark.
+  try {
+    if (localStorage.getItem("vws-theme") === "light") document.documentElement.dataset.theme = "light";
+  } catch {}
+</script>
 <script type="module" src="./src/main.ts"></script>
 </head>
 <body>
@@ -76,7 +83,7 @@
     <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg><span class="tip">Evidence</span></a>
     <a class="locked" aria-disabled="true"><svg class="i lg"><use href="#i-trend"/></svg><span class="tip">Behaviour<small>after stage 2</small></span></a>
     <span class="sp"></span>
-    <button class="ra" type="button" id="theme" aria-label="Switch theme"><svg class="i lg"><use href="#i-theme"/></svg><span class="tip">Light or dark</span></button>
+    <button class="ra" type="button" id="theme" aria-label="Switch to the light theme"><svg class="i lg"><use href="#i-theme"/></svg><span class="tip" id="theme-tip">Light theme</span></button>
     <a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i lg"><use href="#i-code"/></svg><span class="tip">Code on GitHub</span></a>
   </nav>
 

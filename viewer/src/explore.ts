@@ -580,7 +580,7 @@ function renderInspector(w: Well): void {
   const means = el("div", "mean");
   means.append(icon("info", "sm"), el("span", null, MEANS[t]));
   block(p, "t-" + t, "What " + LABEL[t].toLowerCase() + " means").append(means);
-  requestAnimationFrame(() => {
+  const sketch = () => {
     const a = Math.max(0, d - 45);
     const b = Math.min(w.days - 1, d + 45);
     const r = lineChart(canvas, F, w, S.ch, a, b, S.events, { height: 96, pad: { l: 4, r: 4, t: 8, b: 6 }, lw: 1.3, failW: 3, dot: 2.5, axis: false });
@@ -591,7 +591,10 @@ function renderInspector(w: Well): void {
     r.g.moveTo(Math.round(r.X(d)) + 0.5, 4);
     r.g.lineTo(Math.round(r.X(d)) + 0.5, 92);
     r.g.stroke();
-  });
+  };
+  // Drawn at once when the pane is laid out, so a page about to print has it, and otherwise on the next frame.
+  if (canvas.getBoundingClientRect().width > 0) sketch();
+  else requestAnimationFrame(sketch);
 
   // Same day
   const pd = $("pane-day");

@@ -8,7 +8,7 @@ import { readColours } from "./chart";
 import { loadField } from "./data";
 import { $, el, icon } from "./dom";
 import { bindExplore, openExplore, redrawExplore } from "./explore";
-import { parseHash, type View } from "./model";
+import { parseHash, THEME_KEY, themeSwitch, type Theme, type View } from "./model";
 import { renderOverview } from "./overview";
 import { renderEvidence, renderRules } from "./reference";
 import type { Field } from "./types";
@@ -60,6 +60,16 @@ function show(field: Field, scroll: boolean): void {
   lastView = route.view;
 }
 
+const onScreen = (): Theme => (root.dataset.theme === "light" ? "light" : "dark");
+
+/** Puts a theme on screen, and labels the switch with the theme it leads to. */
+function setTheme(theme: Theme): void {
+  root.dataset.theme = theme;
+  const offer = themeSwitch(theme);
+  $("theme").setAttribute("aria-label", offer.label);
+  $("theme-tip").textContent = offer.tip;
+}
+
 function redraw(field: Field): void {
   readColours();
   const view = parseHash(location.hash).view;
@@ -68,8 +78,7 @@ function redraw(field: Field): void {
 }
 
 async function start(): Promise<void> {
-  const saved = localStorage.getItem("theme");
-  if (saved === "light" || saved === "dark") root.dataset.theme = saved;
+  setTheme(onScreen());
   const [field] = await Promise.all([
     loadField(),
     Promise.all(["400 13px 'IBM Plex Sans'", "500 14px 'IBM Plex Sans'", "400 11px 'IBM Plex Mono'", "500 13px 'IBM Plex Mono'"].map((f) => document.fonts.load(f))),
@@ -82,10 +91,26 @@ async function start(): Promise<void> {
     wait = setTimeout(() => redraw(field), 120);
   });
   $("theme").onclick = () => {
-    root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
-    localStorage.setItem("theme", root.dataset.theme);
+    const next = themeSwitch(onScreen()).next;
+    setTheme(next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // Storage is blocked: the choice lasts until the page is reloaded.
+    }
     redraw(field);
   };
+  // Paper is white, so the page prints in the light theme, charts included, then returns to the theme on screen.
+  let beforePrint: Theme = "dark";
+  addEventListener("beforeprint", () => {
+    beforePrint = onScreen();
+    setTheme("light");
+    redraw(field);
+  });
+  addEventListener("afterprint", () => {
+    setTheme(beforePrint);
+    redraw(field);
+  });
   show(field, false);
   document.body.classList.add("ready");
 }

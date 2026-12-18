@@ -270,3 +270,15 @@ export function ruleParts(text: string): Part[] {
   if (last < text.length) parts.push(text.slice(last));
   return parts;
 }
+
+export type Theme = "dark" | "light";
+
+/** Where a visitor's choice of theme is kept. Every site on one github.io address shares the same storage,
+ *  so the name carries the project's prefix. The script in index.html reads it before the first paint. */
+export const THEME_KEY = "vws-theme";
+
+/** The theme switch, as offered from the theme on screen: the theme it leads to, its label and its tooltip. */
+export function themeSwitch(current: Theme): { next: Theme; label: string; tip: string } {
+  const next: Theme = current === "light" ? "dark" : "light";
+  return { next, label: `Switch to the ${next} theme`, tip: next === "light" ? "Light theme" : "Dark theme" };
+}

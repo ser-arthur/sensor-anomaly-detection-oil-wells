@@ -7,7 +7,7 @@
   --hair-2: #2b3137;
   --ink: #eceeef;
   --ink-2: #a9b0b6;
-  --ink-3: #6e777e;
+  --ink-3: #747d84;
   --t-valid: #46505a;
   --t-allocated: #8b7bea;
   --t-suspect: #cb9007;
@@ -20,11 +20,17 @@
   --shade: rgba(236, 238, 239, 0.06);
   --focus: #eceeef;
   --shadow: 0 1px 0 rgba(255,255,255,0.03) inset, 0 12px 32px rgba(0,0,0,0.35);
+  --float: #1a1e23;
+  --float-shadow: none;
+  --drawer-shadow: 0 -18px 40px rgba(0,0,0,0.5);
   --sans: "IBM Plex Sans", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   --r: 10px;
   color-scheme: dark;
 }
+/* The light theme, for visitors who choose it with the switch and for print. On a white page a raised
+   surface is white with a shadow, so tooltips and the selected button use --float and --float-shadow.
+   The trust colours are set for white: theme.test.ts holds their contrast and colour-blind separation. */
 :root[data-theme="light"] {
   --bg: #f4f5f6;
   --panel: #ffffff;
@@ -34,10 +40,10 @@
   --hair-2: #d3d8dc;
   --ink: #15191c;
   --ink-2: #4c555c;
-  --ink-3: #7c858c;
+  --ink-3: #687178;
   --t-valid: #b9c0c6;
   --t-allocated: #6a58d6;
-  --t-suspect: #b07a00;
+  --t-suspect: #c27c00;
   --t-failed: #c62f39;
   --t-notfitted: #9aa3aa;
   --ctx-on: #6b757d;
@@ -46,7 +52,10 @@
   --line: #2b3237;
   --shade: rgba(21, 25, 28, 0.06);
   --focus: #15191c;
-  --shadow: 0 1px 2px rgba(16,24,32,0.06), 0 8px 24px rgba(16,24,32,0.06);
+  --shadow: 0 1px 2px rgba(16,24,32,0.08), 0 8px 24px rgba(16,24,32,0.12);
+  --float: #ffffff;
+  --float-shadow: 0 0 0 1px rgba(16,24,32,0.06), 0 1px 3px rgba(16,24,32,0.12);
+  --drawer-shadow: 0 -10px 30px rgba(16,24,32,0.12);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
@@ -72,7 +81,7 @@ kbd { font: 500 11px/1 var(--mono); color: var(--ink-3); border: 1px solid var(-
 .rail a[aria-current="page"] { color: var(--ink); background: var(--raise-2); }
 .rail a[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: var(--ink); }
 .rail a.locked { opacity: 0.45; cursor: default; }
-.rail .tip { position: absolute; left: 50px; top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--raise-2); color: var(--ink); border: 1px solid var(--hair-2); padding: 4px 9px; border-radius: 6px; font-size: 12.5px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.rail .tip { position: absolute; left: 50px; top: 50%; transform: translateY(-50%); white-space: nowrap; background: var(--float); box-shadow: var(--float-shadow); color: var(--ink); border: 1px solid var(--hair-2); padding: 4px 9px; border-radius: 6px; font-size: 12.5px; pointer-events: none; opacity: 0; transition: opacity .12s; }
 .rail a:hover .tip, .rail button.ra:hover .tip, .rail a:focus-visible .tip { opacity: 1; }
 .rail .tip small { color: var(--ink-3); margin-left: 6px; }
 .rail .sp { flex: 1; }
@@ -100,7 +109,7 @@ kbd { font: 500 11px/1 var(--mono); color: var(--ink-3); border: 1px solid var(-
 .btn.sm:hover { color: var(--ink); }
 .seg { display: inline-flex; border: 1px solid var(--hair-2); border-radius: 8px; padding: 2px; gap: 2px; font-size: 12.5px; background: var(--bg); }
 .seg button { white-space: nowrap; border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--ink-2); }
-.seg button[aria-pressed="true"] { background: var(--raise-2); color: var(--ink); }
+.seg button[aria-pressed="true"] { background: var(--float); color: var(--ink); box-shadow: var(--float-shadow); }
 .ib { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 7px; background: none; color: var(--ink-3); }
 .ib:hover { color: var(--ink); background: var(--raise); border-color: var(--hair-2); }
 
@@ -244,7 +253,7 @@ table.wt .r { text-align: right; }
 #map { display: block; width: 100%; cursor: crosshair; }
 .axis { position: relative; height: 22px; margin-top: 4px; color: var(--ink-3); font: 11px var(--mono); }
 .axis span { position: absolute; transform: translateX(-50%); top: 3px; }
-.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--raise-2); border: 1px solid var(--hair-2); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: var(--shadow); min-width: 180px; display: none; }
+.tip { position: absolute; z-index: 5; pointer-events: none; background: var(--float); border: 1px solid var(--hair-2); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: var(--shadow); min-width: 180px; display: none; }
 .tip .d { color: var(--ink-3); }
 .tip .c { color: var(--ink); font-weight: 500; margin: 2px 0 6px; }
 .tip .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -383,7 +392,7 @@ table.ow td.lab svg { width: 13px; height: 13px; color: var(--ink-3); }
   table.q col.hide-p { width: 0 !important; }
   table.q col:first-child { width: 92px !important; }
   table.q col:nth-child(3) { width: 150px !important; }
-  .insp { position: fixed; left: 0; right: 0; bottom: 62px; top: auto; height: 42vh; border-left: 0; border-top: 1px solid var(--hair-2); border-radius: 16px 16px 0 0; z-index: 32; box-shadow: 0 -18px 40px rgba(0,0,0,0.5); }
+  .insp { position: fixed; left: 0; right: 0; bottom: 62px; top: auto; height: 42vh; border-left: 0; border-top: 1px solid var(--hair-2); border-radius: 16px 16px 0 0; z-index: 32; box-shadow: var(--drawer-shadow); }
   .insp .handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--hair-2); margin: 8px auto 0; }
   .insp-h { padding-top: 8px; }
   .readout .v { font-size: 32px; }
@@ -392,6 +401,8 @@ table.ow td.lab svg { width: 13px; height: 13px; color: var(--ink-3); }
 @media print {
   .rail, .top, .tabbar { display: none; }
   .app { display: block; }
+  .btn.primary { background: none; color: var(--ink); }
+  .sw, .fieldbar, .hbar, .wcard .mini, .tchip, .rcard { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }
 
 .inl { display: inline-flex; align-items: center; gap: 7px; vertical-align: middle; }
