@@ -2,9 +2,9 @@
 
 This is an open-source study of sensor anomaly detection in oil wells, using the daily production data from Equinor's Volve field, released to the public in 2018.
 
-A model can only learn how a well normally behaves if it is trained on readings that can be trusted. Over a well's life, though, its record mixes three kinds of reading. Some show the well behaving normally, including planned shut-ins and restarts. Some are faulty, such as the zeros from a downhole gauge that had failed, or the values a stopped recording system carried forward from the day before. And some are correct readings that show the well changing in a way nobody planned, such as water arriving from the reservoir sooner than expected.
+A model can only learn how a well normally behaves if it is trained on readings that can be trusted. Over a well's life, though, its record mixes three kinds of reading. Some show the well behaving normally, including planned shut-ins and restarts. Some are faulty, such as the zeros from a downhole gauge that had failed, or the values a stopped recording system carried forward from the day before. And some are correct readings that show an unexpected change in the well, such as water arriving from the reservoir sooner than forecast.
 
-The study aims to separate the three and give every reading a label that says which it is, and why. A record labelled this way can be used to train a model on the trusted readings, and to test it on faults and changes that are already known.
+The study first screens every reading and labels it with whether it can be trusted, and why. A record labelled this way can be used to train a machine-learning model on the trusted readings, and to test it on faults and changes that are already known.
 
 Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/volve-well-surveillance/).
 
@@ -18,7 +18,7 @@ Each number in the file is a reading: one value for one well on one day, such as
 
 ## The two aims
 
-The three kinds of reading are separated in two steps, one for each aim. The first aim is to find the faulty readings: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. What is left are readings that can be trusted, and the second aim is to look among them for changes in the wells that nobody planned, such as a pressure falling faster than expected or water arriving early.
+The three kinds of reading are separated in two steps, one for each aim. The first aim is to find the faulty readings: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. What is left are readings that can be trusted, and the second aim is to look among them for unexpected changes in the wells, such as a pressure falling faster than forecast or water arriving early.
 
 ## Finding faults in the data
 

@@ -41,7 +41,7 @@ About the data:
 - **Well-day:** one well on one day. It holds 16 readings, one per channel.
 - **Data fault:** the number is wrong. The well was doing something, and the record doesn't describe it.
 - **Well event:** the number is right, and the well changed. Some events are planned, such as a shut-in, a choke change or a restart. Others aren't, such as water breaking through to a well.
-- **Abnormal behaviour:** a well event nobody planned. Finding these is the second aim.
+- **Abnormal behaviour:** an unexpected well event. Finding these is the second aim.
 - **Anomaly:** anything unusual in the data. Every anomaly is either a data fault or a well event.
 - **Flag:** a rule's finding on a reading, with the reason for it.
 - **Role:** whether a well is a producer or a water injector on a given day. F-5 changed role in April 2016.

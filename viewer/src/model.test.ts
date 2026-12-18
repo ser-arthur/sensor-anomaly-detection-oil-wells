@@ -15,6 +15,7 @@ import {
   summarise,
   trustAt,
   valueAt,
+  wellsText,
 } from "./model";
 import type { Field, Series } from "./types";
 
@@ -153,5 +154,21 @@ describe("rule codes in text", () => {
 
   it("gives back text with no code whole", () => {
     expect(ruleParts("Every planted fault of five kinds was caught.")).toEqual(["Every planted fault of five kinds was caught."]);
+  });
+});
+
+describe("wells by role", () => {
+  it("counts Volve's wells, with F-5 as the well that did both", () => {
+    const roles = [
+      ...Array<string>(5).fill("Producer"),
+      "Water injector, then a producer from April 2016",
+      "Water injector",
+    ];
+    expect(wellsText(roles)).toBe("5 produce oil, 1 pumps water in, 1 did both");
+  });
+
+  it("uses the singular for one well and leaves out a role no well has", () => {
+    expect(wellsText(["Producer", "Water injector", "Water injector"])).toBe("1 produces oil, 2 pump water in");
+    expect(wellsText(["Producer", "Producer"])).toBe("2 produce oil");
   });
 });

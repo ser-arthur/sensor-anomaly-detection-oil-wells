@@ -4,7 +4,7 @@ import re
 import pandas as pd
 import pytest
 
-from surveillance import data, events, records, review, trust, viewer
+from surveillance import data, derived, events, records, review, trust, viewer
 from surveillance.rules import REASONS
 
 
@@ -219,7 +219,10 @@ def test_the_figures_typed_into_the_app_are_held_by_their_sources(table):
     years = (f12.max() - pd.Timestamp("2010-10-12")).days / 365.25
     checks["F-12 reads zero"] = round(years) == 6 and "zero for the next six years" in page
 
+    kinds = (len(data.CHANNELS), len(derived.DERIVED))
+    checks["kinds of reading"] = kinds == (13, 3) and "13 from the file, 3 calculated from them" in page
+
     failed = [name for name, ok in checks.items() if not ok]
-    print(f"{'FAIL' if failed else 'PASS'}: {len(checks) - len(failed)} of {len(checks)} app figures held, expected 12")
-    assert len(checks) == 12
+    print(f"{'FAIL' if failed else 'PASS'}: {len(checks) - len(failed)} of {len(checks)} app figures held, expected 13")
+    assert len(checks) == 13
     assert not failed, failed

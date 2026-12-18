@@ -4,6 +4,7 @@ import { $, chip, count, el, icon, percent, phone, trustBar, trustColour } from 
 import {
   CHANNEL_ICON,
   LABEL,
+  MEANS,
   ORDER,
   dateOf,
   dayOf,
@@ -11,6 +12,7 @@ import {
   flaggedOf,
   roleText,
   snippetSeries,
+  wellsText,
 } from "./model";
 import type { Field, Snippet } from "./types";
 
@@ -19,39 +21,38 @@ let built = false;
 function build(field: Field): void {
   const total = ORDER.reduce((s, t) => s + (field.summary[t] ?? 0), 0);
   const valid = field.summary.valid ?? 0;
-  $("aim-n").textContent = count(field.readings);
+  $("aim-n").textContent = String(Object.keys(field.rules).filter((r) => r.startsWith("R")).length);
   $("pct-ok").textContent = percent(valid, total);
   $("pct-not").textContent = percent(total - valid, total);
   document.querySelectorAll<HTMLElement>("[data-chip]").forEach((s) => s.replaceWith(chip(s.dataset.chip as never)));
 
-  const producers = field.wells.filter((w) => !w.role.startsWith("Water")).length;
   const kpis = $("kpis");
-  const kpi = (name: string, key: string, value: string, sub: string, withBar = false) => {
+  const kpi = (name: string, key: string, value: string, sub: string) => {
     const card = el("div", "card kpi");
     const head = el("div", "k");
     const badge = el("span", "ic");
     badge.append(icon(name, "sm"));
     head.append(badge, el("span", null, key));
     card.append(head, el("div", "v", value), el("div", "s", sub));
-    if (withBar) {
-      const mini = el("div", "mini");
-      trustBar(mini, field.summary);
-      card.append(mini);
-    }
     kpis.append(card);
   };
-  kpi("layers", "Readings labelled", count(field.readings), "One value for one well on one day", true);
-  kpi("t-valid", "Usable as they are", percent(valid, total), count(valid) + " labelled valid");
-  kpi("logo", "Wells", String(field.wells.length), producers + " producers, " + (field.wells.length - producers) + " water injectors");
-  kpi("rules", "Rules", String(Object.keys(field.rules).filter((r) => r.startsWith("R")).length), "Each finds one kind of fault");
-  kpi("file", "Crew reports", "466", "Daily drilling reports, as evidence");
+  kpi("logo", "Wells", String(field.wells.length), wellsText(field.wells.map((w) => w.role)));
+  kpi("gauge", "Kinds of reading", String(Object.keys(field.channels).length), "13 from the file, 3 calculated from them");
+  kpi("layers", "Readings", count(field.readings), "One value for one well on one day");
+  kpi("file", "Crew reports", "466", "The crew's daily drilling reports");
 
   const list = $("tlist");
   for (const t of ORDER) {
     const n = field.summary[t] ?? 0;
     const li = el("li");
     li.style.setProperty("--c", trustColour(t));
-    li.append(icon("t-" + t), el("b", null, LABEL[t]), el("span", "n", count(n)), el("span", "p", percent(n, total)));
+    li.append(
+      icon("t-" + t),
+      el("b", null, LABEL[t]),
+      el("span", "n", count(n)),
+      el("span", "p", percent(n, total)),
+      el("small", "m", MEANS[t]),
+    );
     list.append(li);
   }
 

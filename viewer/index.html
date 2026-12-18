@@ -93,13 +93,15 @@
           <div>
             <span class="eyebrow"><svg class="i sm"><use href="#i-logo"/></svg>Equinor's Volve field, Norwegian North Sea, 2008 to 2016</span>
             <h1>Sensor anomaly detection for oil wells.</h1>
-            <p class="lede">This is an open-source study of the pressures, temperatures and volumes recorded each day for the seven wells of Equinor's Volve field, in the Norwegian North Sea, from 2008 to 2016. Over a well's life, its record mixes three things: the well behaving normally, faults in the readings themselves, and real changes in the well that nobody planned. The study aims to tell the three apart and label every reading, so that a model can learn from a record that can be trusted.</p>
+            <p class="lede">This is an open-source study of the pressures, temperatures and volumes recorded each day for the seven wells of Equinor's Volve field, in the Norwegian North Sea, from 2008 to 2016. Over a well's life, its record mixes three things: the well behaving normally, faults in the readings themselves, and unexpected changes in the well. The study's first stage screens every reading and labels it with whether it can be trusted, and why. Its second stage will train a machine-learning model on the trusted readings, to learn how each well normally behaves and find those unexpected changes.</p>
           </div>
           <div class="ov-cta">
             <a class="btn primary" href="#explore">Explore the wells<svg class="i"><use href="#i-arrow-r"/></svg></a>
             <a class="btn" href="#evidence"><svg class="i"><use href="#i-evidence"/></svg>How it was checked</a>
           </div>
         </div>
+
+        <section class="kpis" id="kpis" aria-label="The data in numbers"></section>
 
         <section class="contrast" aria-label="Two kinds of anomaly">
           <div class="card pair">
@@ -112,24 +114,20 @@
             <div class="body"><canvas id="pair-b"></canvas><p>On 10 July 2016 the crew pumps cold seawater into F-15 D to stop it flowing, the first step in sealing the well for good. The gauge cools by 58 °C and both pressures jump. <b>The readings are right,</b> and they stay valid with a note.</p><a class="btn sm" href="#explore/F-15 D/dht/2016-07-10">Open in Explore<svg class="i sm"><use href="#i-arrow-ur"/></svg></a></div>
           </div>
         </section>
-        <p class="contrast-cap"><svg class="i sm"><use href="#i-info"/></svg>On a chart, both look like something went wrong, and only the first is a fault. Telling the two apart is the first stage of the study.</p>
+        <p class="contrast-cap"><svg class="i sm"><use href="#i-info"/></svg>On a chart, both look like something went wrong, and only the gauge failure is a fault. Planned work like the seawater is part of a well's normal life, and the first stage of the study keeps its readings trusted.</p>
 
         <ol class="aims">
           <li class="card aim">
             <span class="n">1</span>
             <div><h2>Find the faulty readings</h2><p>Rules, one for each kind of fault, look for gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. Every reading is then labelled with whether it can be trusted, and why. A real change in a well, such as a shut-in or a restart, stays trusted.</p></div>
-            <span class="state"><svg class="i sm"><use href="#i-t-valid"/></svg><span class="num" id="aim-n"></span> readings labelled</span>
+            <span class="state"><svg class="i sm"><use href="#i-t-valid"/></svg><span>First stage, built with <span class="num" id="aim-n"></span> rules</span></span>
           </li>
           <li class="card aim">
             <span class="n">2</span>
-            <div><h2>Find unplanned changes in the wells</h2><p>A model is trained for each well on its trusted readings, and learns how that well's pressures, temperatures and rates normally move together. It can then estimate one reading, such as the downhole pressure, from the others on the same day. When the measured reading is far from that estimate, the well is doing something its own history doesn't explain. That may be a real change, such as water arriving earlier than expected.</p></div>
+            <div><h2>Find unexpected changes in the wells</h2><p>A model is trained for each well on its trusted readings, and learns how that well's pressures, temperatures and rates normally move together. It can then estimate one reading, such as the downhole pressure, from the others on the same day. When the measured reading is far from that estimate, the well is doing something its own history doesn't explain. That may be a real change, such as water arriving earlier than expected.</p></div>
             <span class="state muted"><svg class="i sm"><use href="#i-lock"/></svg>Second stage, in progress</span>
           </li>
         </ol>
-
-        <div class="kpis" id="kpis"></div>
-
-        
 
         <div class="ov-2">
           <section class="card answer" aria-label="The field in numbers">
@@ -138,7 +136,7 @@
             <div class="fieldbar" id="fieldbar"></div>
             <ul class="tlist" id="tlist"></ul>
           </section>
-          <section class="card" aria-label="Wells">
+          <section class="card ov-wells" aria-label="Wells">
             <div class="card-h"><h2><svg class="i"><use href="#i-logo"/></svg>Wells <span class="sub">open one to see every reading</span></h2></div>
             <table class="wt"><thead><tr><th>Well</th><th class="hide-p">Record</th><th>Trust</th><th class="r">Flagged</th><th></th></tr></thead><tbody id="wt"></tbody></table>
           </section>

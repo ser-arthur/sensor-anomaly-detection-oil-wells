@@ -12,7 +12,7 @@ export const LABEL: Record<Trust, string> = {
 };
 
 export const MEANS: Record<Trust, string> = {
-  valid: "Passes every rule for its channel.",
+  valid: "Passes every rule for its kind of reading.",
   allocated: "A volume booked with a field-wide ratio: right for field totals, and only an estimate for the well.",
   suspect: "Probably wrong. The reading stays in the table with its reasons.",
   from_failed_input: "Calculated from a reading that failed, is suspect or is missing.",
@@ -152,6 +152,17 @@ export function valueAt(series: Series, channel: string, day: number): number | 
 }
 
 export const flaggedOf = (s: Summary) => (s.suspect ?? 0) + (s.failed ?? 0) + (s.from_failed_input ?? 0);
+
+/** The wells by role, in words: those that only produced, only injected water, or did both. */
+export function wellsText(roles: string[]): string {
+  const both = roles.filter((r) => r.startsWith("Water") && r.includes("then")).length;
+  const injected = roles.filter((r) => r.startsWith("Water")).length - both;
+  const produced = roles.length - injected - both;
+  const parts = [produced + (produced === 1 ? " produces" : " produce") + " oil"];
+  if (injected) parts.push(injected + (injected === 1 ? " pumps" : " pump") + " water in");
+  if (both) parts.push(both + " did both");
+  return parts.join(", ");
+}
 
 /** Readings with a value, counted by trust, over the given channels. */
 export function summarise(field: Field, series: Series, channels: string[], events: boolean): Summary {
