@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  HANDLE,
+  STOPS,
   dayOf,
   exploreHash,
   flaggedOf,
+  foldButton,
   isoOf,
   niceStep,
   parseHash,
@@ -11,7 +14,9 @@ import {
   ruleParts,
   rulesOf,
   runs,
+  settle,
   snippetSeries,
+  stepStop,
   summarise,
   trustAt,
   valueAt,
@@ -170,5 +175,60 @@ describe("wells by role", () => {
   it("uses the singular for one well and leaves out a role no well has", () => {
     expect(wellsText(["Producer", "Water injector", "Water injector"])).toBe("1 produces oil, 2 pump water in");
     expect(wellsText(["Producer", "Producer"])).toBe("2 produce oil");
+  });
+});
+
+describe("the button that opens the calculated readings on the health map", () => {
+  it("says Show or Hide on a wide screen", () => {
+    expect(foldButton(4, true, false)).toEqual({ text: "Show 4", chevron: null, name: "Show 4 calculated readings" });
+    expect(foldButton(4, false, false)).toEqual({ text: "Hide", chevron: null, name: "Hide 4 calculated readings" });
+  });
+
+  it("is the count and a chevron on phones, so it stays inside the label column", () => {
+    expect(foldButton(4, true, true)).toEqual({ text: "4", chevron: "chev-r", name: "Show 4 calculated readings" });
+    expect(foldButton(3, false, true)).toEqual({ text: "3", chevron: "chev-d", name: "Hide 3 calculated readings" });
+  });
+
+  it("has a name that contains the words on the button, for voice control", () => {
+    const states = [true, false].flatMap((folded) => [true, false].map((onPhone) => foldButton(4, folded, onPhone)));
+    expect(states).toHaveLength(4);
+    expect(states.filter((b) => !b.name.includes(b.text))).toEqual([]);
+  });
+});
+
+describe("the reading's drawer", () => {
+  const heights = [88, 279, 550];
+
+  it("comes to rest at the nearest stop when it is let go slowly", () => {
+    const cases: [number, string][] = [[88, "peek"], [180, "peek"], [190, "half"], [279, "half"], [410, "half"], [420, "full"], [550, "full"]];
+    expect(cases).toHaveLength(7);
+    for (const [height, stop] of cases) expect(settle(height, 0, heights)).toBe(stop);
+  });
+
+  it("goes on to the next stop when it is flicked, and stays at either end", () => {
+    const cases: [number, number, string][] = [
+      [100, 1, "half"],
+      [300, 1, "full"],
+      [550, 1, "full"],
+      [540, -1, "half"],
+      [270, -1, "peek"],
+      [88, -1, "peek"],
+    ];
+    expect(cases).toHaveLength(6);
+    for (const [height, speed, stop] of cases) expect(settle(height, speed, heights)).toBe(stop);
+  });
+
+  it("moves one stop at a time from the keyboard", () => {
+    expect(STOPS.map((stop) => stepStop(stop, 1))).toEqual(["half", "full", "full"]);
+    expect(STOPS.map((stop) => stepStop(stop, -1))).toEqual(["peek", "peek", "half"]);
+  });
+
+  it("has a handle that always leads to another stop, with a name that says which way", () => {
+    expect(STOPS).toHaveLength(3);
+    for (const stop of STOPS) {
+      const up = STOPS.indexOf(HANDLE[stop].to) - STOPS.indexOf(stop);
+      expect(up).not.toBe(0);
+      expect(HANDLE[stop].name).toMatch(up > 0 ? /^Open / : /^Lower /);
+    }
   });
 });

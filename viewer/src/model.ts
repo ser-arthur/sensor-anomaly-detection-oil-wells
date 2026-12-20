@@ -64,6 +64,46 @@ export const SHORT: Record<string, string> = {
   gor: "GOR",
 };
 
+/**
+ * The button that opens and closes a group on the health map. The label column on phones has room for the
+ * count and a chevron only, so the button's name carries the words there.
+ */
+export function foldButton(n: number, folded: boolean, onPhone: boolean): { text: string; chevron: string | null; name: string } {
+  return {
+    text: onPhone ? String(n) : folded ? "Show " + n : "Hide",
+    chevron: onPhone ? (folded ? "chev-r" : "chev-d") : null,
+    name: (folded ? "Show " : "Hide ") + n + " calculated readings",
+  };
+}
+
+/** The heights the reading's drawer rests at on phones and upright tablets, lowest first. */
+export const STOPS = ["peek", "half", "full"] as const;
+export type Stop = (typeof STOPS)[number];
+
+/** The speed, in pixels a millisecond, above which letting go of the drawer counts as a flick. */
+const FLICK = 0.5;
+
+/**
+ * Where the drawer comes to rest when it is let go at `height`: the next stop along for a flick, and otherwise
+ * the nearest. `speed` is positive upwards, and `heights` holds the height of each stop.
+ */
+export function settle(height: number, speed: number, heights: number[]): Stop {
+  const stops = STOPS.map((stop, i) => ({ stop, at: heights[i] }));
+  if (speed >= FLICK) return (stops.find((s) => s.at > height) ?? stops[stops.length - 1]).stop;
+  if (speed <= -FLICK) return (stops.reverse().find((s) => s.at < height) ?? stops[stops.length - 1]).stop;
+  return stops.reduce((a, b) => (Math.abs(b.at - height) < Math.abs(a.at - height) ? b : a)).stop;
+}
+
+/** The stop one place up or down, staying at either end. */
+export const stepStop = (stop: Stop, by: 1 | -1): Stop => STOPS[clamp(STOPS.indexOf(stop) + by, 0, STOPS.length - 1)];
+
+/** What a tap on the drawer's handle does at each stop, and the name that says so. */
+export const HANDLE: Record<Stop, { to: Stop; name: string }> = {
+  peek: { to: "half", name: "Open the reading" },
+  half: { to: "peek", name: "Lower the reading to a summary" },
+  full: { to: "half", name: "Lower the reading to half the screen" },
+};
+
 export const CHANNEL_ICON: Record<string, string> = {
   hours: "clock",
   dhp: "gauge",

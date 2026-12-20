@@ -245,6 +245,6 @@ function ruleCard(field: Field, code: string): HTMLElement {
     a.append(el("span", null, "Open an example on " + example.well), icon("arrow-ur", "sm"));
     foot.append(a);
   }
-  sec.append(foot);
+  if (foot.childNodes.length) sec.append(foot);
   return sec;
 }

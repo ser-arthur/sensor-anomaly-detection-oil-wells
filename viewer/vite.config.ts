@@ -5,7 +5,7 @@ export default defineConfig({
   build: { target: "es2022" },
   test: {
     environment: "node",
-    // theme.test.ts reads style.css as text, so the test runner keeps the file's contents.
+    // Some tests read style.css as text, so the test runner keeps the file's contents.
     css: { include: [/style\.css/] },
   },
 });

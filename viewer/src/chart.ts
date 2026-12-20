@@ -63,16 +63,21 @@ export function mapFill(g: CanvasRenderingContext2D, t: Trust): CanvasPattern | 
   return C["t-" + t];
 }
 
-/** Labels for a time axis over [lo, hi]: years for a long stretch, months for a short one, spaced to fit. */
+/**
+ * Labels for a time axis over [lo, hi], spaced to fit: years for a long stretch, months for a shorter one and
+ * days for a few weeks. The first label of a new year carries the year. When every label falls in one year, the
+ * first of them does.
+ */
 export function ticks(start: string, lo: number, hi: number, width: number): [number, string][] {
   const span = hi - lo;
-  const out: [number, string][] = [];
+  const out: { d: number; text: string; year: number }[] = [];
   const a = dateOf(start, lo);
   const b = dateOf(start, hi);
+  const weeks = span < 45;
   if (span > 500) {
     for (let y = a.getUTCFullYear(); y <= b.getUTCFullYear() + 1; y++) {
       const d = dayOf(start, y + "-01-01");
-      if (d > lo && d < hi) out.push([d, String(y)]);
+      if (d > lo && d < hi) out.push({ d, text: String(y), year: y });
     }
   } else {
     const every = span > 240 ? 3 : 1;
@@ -80,19 +85,29 @@ export function ticks(start: string, lo: number, hi: number, width: number): [nu
       const first = new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + i, 1));
       const d = dayOf(start, first.toISOString().slice(0, 10));
       if (d > hi) break;
-      if (d >= lo && first.getUTCMonth() % every === 0) {
-        const month = first.toLocaleString("en-GB", { month: "short", timeZone: "UTC" });
-        out.push([d, month + (first.getUTCMonth() === 0 ? " " + first.getUTCFullYear() : "")]);
+      if (first.getUTCMonth() % every !== 0) continue;
+      const month = first.toLocaleString("en-GB", { month: "short", timeZone: "UTC" });
+      const year = first.getUTCFullYear();
+      for (const date of weeks ? [1, 8, 15, 22] : [1]) {
+        const day = d + date - 1;
+        if (day < lo || day > hi) continue;
+        out.push({ d: day, text: (weeks ? date + " " : "") + month, year });
       }
     }
   }
   let last = -1e9;
-  const gap = phone() ? 46 : 44;
-  return out.filter(([d]) => {
+  const gap = weeks ? 64 : phone() ? 46 : 44;
+  const kept = out.filter(({ d }) => {
     const x = ((d - lo) / Math.max(1, hi - lo)) * width;
     if (x - last < gap) return false;
     last = x;
     return true;
+  });
+  if (span > 500) return kept.map(({ d, text }) => [d, text]);
+  const oneYear = kept.every((t) => t.year === kept[0].year);
+  return kept.map(({ d, text, year }, i) => {
+    const dated = i ? year !== kept[i - 1].year : oneYear || text === "Jan" || text === "1 Jan";
+    return [d, dated ? text + " " + year : text];
   });
 }
 

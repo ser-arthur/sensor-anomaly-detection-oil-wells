@@ -78,10 +78,10 @@
   <nav class="rail" aria-label="Views">
     <div class="logo" title="Volve Well Surveillance"><svg class="i"><use href="#i-logo"/></svg></div>
     <a href="#overview" data-view="overview"><svg class="i lg"><use href="#i-overview"/></svg><span class="tip">Overview</span></a>
-    <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg><span class="tip">Explore<small>E</small></span></a>
+    <a href="#explore" data-view="explore"><svg class="i lg"><use href="#i-explore"/></svg><span class="tip">Explore <small aria-hidden="true">E</small></span></a>
     <a href="#rules" data-view="rules"><svg class="i lg"><use href="#i-rules"/></svg><span class="tip">Rules</span></a>
     <a href="#evidence" data-view="evidence"><svg class="i lg"><use href="#i-evidence"/></svg><span class="tip">Evidence</span></a>
-    <a class="locked" aria-disabled="true"><svg class="i lg"><use href="#i-trend"/></svg><span class="tip">Behaviour<small>after stage 2</small></span></a>
+    <a class="locked" aria-disabled="true"><svg class="i lg"><use href="#i-trend"/></svg><span class="tip">Behaviour <small>after stage 2</small></span></a>
     <span class="sp"></span>
     <button class="ra theme-switch" type="button" aria-label="Switch to the light theme"><svg class="i lg"><use href="#i-theme"/></svg><span class="tip" id="theme-tip">Light theme</span></button>
     <a href="https://github.com/ser-arthur/volve-well-surveillance"><svg class="i lg"><use href="#i-code"/></svg><span class="tip">Code on GitHub</span></a>
@@ -139,7 +139,7 @@
         <div class="ov-2">
           <section class="card answer" aria-label="The field in numbers">
             <div class="card-h" style="padding:0"><h2><svg class="i"><use href="#i-layers"/></svg>Trust across the field</h2></div>
-            <p class="big"><span class="num" id="pct-ok"></span> of readings can be used as they are. <span>The other <span class="num" id="pct-not"></span> can't, and each one says why.</span></p>
+            <p class="big"><span class="num" id="pct-ok"></span> of readings can be used as they are. <span class="rest">The other <span class="num" id="pct-not"></span> can't, and each one says why.</span></p>
             <div class="fieldbar" id="fieldbar"></div>
             <ul class="tlist" id="tlist"></ul>
           </section>
@@ -198,7 +198,7 @@
             <div class="map-body">
               <div class="map-wrap">
                 <div class="map-labels" id="map-labels"></div>
-                <div style="position:relative"><canvas id="map" aria-label="Health map: one row per reading, one column per day, coloured by trust"></canvas><div class="axis" id="map-axis"></div><div class="tip" id="tip"></div></div>
+                <div style="position:relative"><canvas id="map" aria-label="Health map: one row per reading, one column per day, coloured by trust"></canvas><div class="axis" id="map-axis"></div><div class="map-tip" id="tip"></div></div>
               </div>
             </div>
           </section>
@@ -215,20 +215,20 @@
             <div class="chart-body"><canvas id="chart" aria-label="Chart of the selected reading over the stretch in view"></canvas></div>
           </section>
 
-          <section class="card">
+          <section class="card qcard">
             <div class="card-h">
               <h3><svg class="i"><use href="#i-t-suspect"/></svg>Flagged in this stretch <span class="sub" id="q-sub"></span></h3>
               <div class="end"><label class="btn sm sel"><svg class="i sm"><use href="#i-filter"/></svg><select id="q-filter" aria-label="Show the flags of one rule"></select></label></div>
             </div>
-            <table class="q"><colgroup><col style="width:104px"><col><col style="width:164px"><col class="hide-p" style="width:26%"><col style="width:56px"></colgroup><thead><tr><th>From</th><th>Reading</th><th>Trust</th><th class="hide-p">Reason</th><th class="r">Days</th></tr></thead><tbody id="q"></tbody></table>
-            <div class="qfoot"><span id="q-foot"></span><span class="sp"></span><kbd>J</kbd> next <kbd>K</kbd> previous</div>
+            <table class="q"><colgroup><col class="c-date"><col><col class="c-trust"><col class="c-why"><col class="c-days"></colgroup><thead><tr><th class="c-date">From</th><th>Reading</th><th>Trust</th><th class="c-why">Reason</th><th class="r">Days</th></tr></thead><tbody id="q"></tbody></table>
+            <div class="qfoot"><span id="q-foot"></span><span class="sp"></span><span class="qkeys"><kbd>J</kbd> next <kbd>K</kbd> previous</span></div>
           </section>
         </div>
 
         <aside class="insp" aria-label="The reading" id="insp">
-          <div class="handle"></div>
-          <div class="insp-h">
-            <div class="bar"><svg class="i sm"><use href="#i-info"/></svg>Reading<span class="sp"></span><button class="ib" type="button" id="copy-link" aria-label="Copy a link to this reading" title="Copy a link to this reading"><svg class="i sm"><use href="#i-link"/></svg></button></div>
+          <button class="handle" type="button" id="handle"></button>
+          <div class="insp-h" id="insp-h">
+            <div class="bar"><span class="lbl"><svg class="i sm"><use href="#i-info"/></svg>Reading</span><span class="sp"></span><button class="ib" type="button" id="copy-link" aria-label="Copy a link to this reading" title="Copy a link to this reading"><svg class="i sm"><use href="#i-link"/></svg></button></div>
             <div class="when" id="i-when"></div>
             <h2 id="i-title"></h2>
             <div class="readout" id="i-readout"></div>

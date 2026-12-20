@@ -2,6 +2,7 @@
 import { C, lineChart, mapFill, setup, ticks } from "./chart";
 import { loadAllWells, loadWell } from "./data";
 import { $, chip, count, el, icon, phone, trustBar, trustColour, trustFill } from "./dom";
+import { bindDrawer } from "./drawer";
 import {
   BY_SEVERITY,
   CHANNEL_ICON,
@@ -17,6 +18,7 @@ import {
   dayOf,
   exploreHash,
   flaggedOf,
+  foldButton,
   formatDate,
   formatNumber,
   isoOf,
@@ -267,8 +269,11 @@ function drawMap(w: Well): void {
       const lab = el("div", "lab grp");
       lab.append(el("span", null, phone() && r.group === "Time and volumes" ? "Volumes" : r.group));
       if (r.group === "Calculated") {
-        const b = el("button", "fold", r.folded ? "Show " + r.n : "Hide");
+        const { text, chevron, name } = foldButton(r.n!, !!r.folded, phone());
+        const b = el("button", "fold", text);
+        if (chevron) b.append(icon(chevron));
         b.type = "button";
+        b.setAttribute("aria-label", name);
         b.setAttribute("aria-expanded", String(!r.folded));
         b.onclick = () => {
           S.calcOpen = !S.calcOpen;
@@ -440,14 +445,15 @@ function renderQueue(w: Well): void {
     const inl = el("span", "inl");
     const ic = icon(CHANNEL_ICON[r.channel], "sm");
     ic.style.color = "var(--ink-3)";
-    inl.append(ic, el("span", null, phone() ? SHORT[r.channel] : label(r.channel)));
-    reading.append(inl);
+    inl.append(ic, el("span", "long", label(r.channel)), el("span", "short", SHORT[r.channel]));
+    const from = formatDate(w.start, r.from, { month: "short" });
+    reading.append(inl, el("span", "from num", from));
     const tt = el("td");
     tt.append(chip(r.trust));
-    const why = el("td", "hide-p");
+    const why = el("td", "c-why");
     const reason = F.reasons[r.reasons[0]];
     if (reason) why.append(el("span", "rc", reason.rule), el("span", null, F.rules[reason.rule]));
-    tr.append(el("td", "num", formatDate(w.start, r.from, { month: "short" })), reading, tt, why, el("td", "r num", count(r.to - r.from + 1)));
+    tr.append(el("td", "c-date num", from), reading, tt, why, el("td", "r num", count(r.to - r.from + 1)));
     body.append(tr);
   }
   if (!page.length) {
@@ -508,13 +514,13 @@ function renderInspector(w: Well): void {
   title.append(icon(CHANNEL_ICON[S.ch]), el("span", null, w.name + " " + meta.label.toLowerCase()));
   const readout = $("i-readout");
   readout.textContent = "";
-  readout.append(el("span", "v", v == null ? "None" : formatNumber(v, meta.decimals)), el("span", "u", v == null ? "" : meta.unit));
+  const value = el("span", "val");
+  value.append(el("span", "v", v == null ? "None" : formatNumber(v, meta.decimals)), el("span", "u", v == null ? "" : meta.unit));
+  readout.append(value);
   const before = valueAt(w, S.ch, d - 1);
   if (v != null && before != null) {
     const delta = v - before;
-    const s = el("span", "delta", (delta >= 0 ? "+" : "−") + formatNumber(Math.abs(delta), meta.decimals) + " " + meta.unit + "\non the day before");
-    s.style.whiteSpace = "pre";
-    readout.append(s);
+    readout.append(el("span", "delta", (delta >= 0 ? "+" : "−") + formatNumber(Math.abs(delta), meta.decimals) + " " + meta.unit + "\non the day before"));
   }
   const chipBox = $("i-chip");
   chipBox.textContent = "";
@@ -707,6 +713,7 @@ function renderOtherWells(w: Well): void {
 
 // ---------- controls ----------
 export function bindExplore(): void {
+  bindDrawer();
   const map = $<HTMLCanvasElement>("map");
   const tip = $("tip");
   map.addEventListener("mousemove", (ev) => {
