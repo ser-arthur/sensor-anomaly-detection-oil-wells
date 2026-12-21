@@ -6,7 +6,7 @@ A model can only learn how a well normally behaves if it is trained on readings 
 
 The study first screens every reading and labels it with whether it can be trusted, and why. A record labelled this way can be used to train a machine-learning model on the trusted readings, and to test it on faults and changes that are already known.
 
-Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/volve-well-surveillance/).
+Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/sensor-anomaly-detection-oil-wells/).
 
 ## The data
 

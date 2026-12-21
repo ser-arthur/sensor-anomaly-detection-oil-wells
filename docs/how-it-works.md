@@ -460,8 +460,8 @@ An event changes whole days only. The day it happened mixes readings from before
 
 | Rules | Flagged | Left valid |
 |---|---|---|
-| At round 2 (commit [`87c77e2`](https://github.com/ser-arthur/volve-well-surveillance/commit/87c77e2)), before the reports were read | 848 | 388 |
-| After R2's change, prompted by the reports (commit [`6c5aee5`](https://github.com/ser-arthur/volve-well-surveillance/commit/6c5aee5)) | 1,102 | 134 |
+| At round 2 (commit [`87c77e2`](https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells/commit/87c77e2)), before the reports were read | 848 | 388 |
+| After R2's change, prompted by the reports (commit [`6c5aee5`](https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells/commit/6c5aee5)) | 1,102 | 134 |
 | After the flat check and the isolated burst | 1,215 | 21 |
 | With the events layer | 1,236 | 0 |
 

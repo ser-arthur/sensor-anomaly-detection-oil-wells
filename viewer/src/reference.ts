@@ -3,7 +3,7 @@ import { $, chip, count, el, icon, percent, trustBar, trustColour } from "./dom"
 import { ORDER, exploreHash, ruleParts } from "./model";
 import type { Field, Trust } from "./types";
 
-const REPO = "https://github.com/ser-arthur/volve-well-surveillance";
+const REPO = "https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells";
 
 interface Check {
   id: string;

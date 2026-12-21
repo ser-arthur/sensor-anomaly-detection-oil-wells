@@ -173,11 +173,11 @@ The share of each rule's decided items, those not marked can't tell, that an age
 
 Of the 80 readings with no flag, the share judged sound: Agent A 95% (88 to 98), Agent B 100% (95 to 100), consensus 100% (95 to 100).
 
-The scores are for the rules as they stood when the sample was drawn, at commit [`fdc5b6d`](https://github.com/ser-arthur/volve-well-surveillance/commit/fdc5b6d); scoring `review/labels_agent_a.csv` with the rules at that commit reproduces a column. The changes that followed are set out in [how-it-works.md](how-it-works.md#changes-made-after-round-1).
+The scores are for the rules as they stood when the sample was drawn, at commit [`fdc5b6d`](https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells/commit/fdc5b6d); scoring `review/labels_agent_a.csv` with the rules at that commit reproduces a column. The changes that followed are set out in [how-it-works.md](how-it-works.md#changes-made-after-round-1).
 
 ### Round 2
 
-`python -m surveillance.review draw2` drew a second sample after the changes, with the rules at commit [`87c77e2`](https://github.com/ser-arthur/volve-well-surveillance/commit/87c77e2) and seed 2027, from well-days the first sample doesn't use: 177 items, 97 flagged (R3 37, R2 on the wellhead 23, R4 15, R9 12, R11 8 and R6 2) and 80 not (50 on days the well changed and 30 on other days). R10's 3 flags, and all but 2 of R6's 10 cold days, were in the first sample. The same brief and the same two agents labelled every item. The sample is in `review/sample_round2.csv`, the labels in `review/labels_agent_a_round2.csv` and `review/labels_agent_b_round2.csv`.
+`python -m surveillance.review draw2` drew a second sample after the changes, with the rules at commit [`87c77e2`](https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells/commit/87c77e2) and seed 2027, from well-days the first sample doesn't use: 177 items, 97 flagged (R3 37, R2 on the wellhead 23, R4 15, R9 12, R11 8 and R6 2) and 80 not (50 on days the well changed and 30 on other days). R10's 3 flags, and all but 2 of R6's 10 cold days, were in the first sample. The same brief and the same two agents labelled every item. The sample is in `review/sample_round2.csv`, the labels in `review/labels_agent_a_round2.csv` and `review/labels_agent_b_round2.csv`.
 
 The agents gave the same label to 146 of the 177 items (Cohen's kappa 0.74), and agreed on data fault or not for 158 of the 174 items both decided (kappa 0.81).
 
