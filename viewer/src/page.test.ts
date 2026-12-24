@@ -1,55 +1,135 @@
 import { describe, expect, it } from "vitest";
 import page from "../index.html?raw";
+import { heightOf } from "./drops";
+import { exploreHash, parseHash, REPO, trustAt } from "./model";
+import { mapHeight } from "./overview";
 import css from "./style.css?raw";
+import { dayIn, field, well } from "./testdata";
 
-const rail = page.match(/<nav class="rail"[\s\S]*?<\/nav>/)?.[0] ?? "";
-const controls = [...rail.matchAll(/<(a|button)\b[^>]*>[\s\S]*?<\/\1>/g)].map((m) => m[0]);
+const code = import.meta.glob<string>(["./*.ts", "!./*.test.ts"], { eager: true, query: "?raw", import: "default" });
+const source = Object.values(code).join("\n");
+const all = (text: string, found: RegExp) => [...text.matchAll(found)].map((m) => m[1]);
+/** The rules of the style sheet for a kind of screen. */
+const media = (query: string) => {
+  const at = css.indexOf(`@media ${query} {`);
+  if (at < 0) throw new Error(`style.css has nothing for ${query}`);
+  return css.slice(at, css.indexOf("\n}", at));
+};
 
-describe("the side menu", () => {
-  it("gives each of its icons a name", () => {
-    expect(controls).toHaveLength(7);
-    expect(controls.filter((c) => /<span class="tip"[^>]*>[A-Z]/.test(c))).toHaveLength(7);
+describe("the page's menu", () => {
+  const menu = page.match(/<nav class="nav"[\s\S]*?<\/nav>/)?.[0] ?? "";
+
+  it("leads to four pages, each shown only when it is the one named", () => {
+    const pages = all(menu, /data-view="(\w+)"/g);
+    expect(pages).toEqual(["overview", "explore", "rules", "evidence"]);
+    expect(all(menu, /href="#(\w+)"/g)).toEqual(pages);
+    expect(all(page, /<main class="view[^"]*" id="view-(\w+)"/g)).toEqual(pages);
+    expect(css).toContain(".view { display: none;");
+    for (const name of pages) expect(css).toContain(`[data-page="${name}"] #view-${name}`);
   });
 
-  it("keeps those names apart from the health map's own tooltip, which starts hidden", () => {
-    const map = page.match(/<div class="([\w-]+)" id="tip"/)?.[1];
-    expect(map).toBe("map-tip");
-    expect(css).toMatch(/\.map-tip \{[^}]*display: none/);
-    expect(css).not.toMatch(/^\.tip \{[^}]*display: none/m);
+  it("opens on the page that a link names, before the app has loaded", () => {
+    const head = all(page.slice(0, page.indexOf("</head>")), /<script>([\s\S]*?)<\/script>/g);
+    expect(head).toHaveLength(1);
+    const opensOn = (hash: string) => {
+      const documentElement = { dataset: {} as Record<string, string> };
+      new Function("location", "localStorage", "document", head[0])({ hash }, { getItem: () => null }, { documentElement });
+      return documentElement.dataset.page;
+    };
+    const links = ["", "#", "#overview", "#explore", "#explore/F-12", "#explore/F-15%20D/dht/2016-07-10", "#rules", "#rules/R3", "#evidence", "#evidence/crew", "#nowhere", "#rulesets", "#explorer/F-12"];
+    expect(links).toHaveLength(13);
+    expect(links.map(opensOn)).toEqual(links.map((hash) => parseHash(hash).view));
   });
 });
 
-describe("the reading's drawer", () => {
-  it("has a handle that works from the keyboard", () => {
-    expect(page.match(/<(\w+)[^>]*id="handle"/)?.[1]).toBe("button");
+describe("the page's icons", () => {
+  it("are each drawn once, and each used", () => {
+    const drawn = all(page, /<symbol id="i-([\w-]+)"/g);
+    const used = [...all(page, /href="#i-([\w-]+)"/g), ...all(source, /icon\("([\w-]+)"\)/g)];
+    expect(drawn).toHaveLength(9);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect([...new Set(used)].sort()).toEqual([...drawn].sort());
+  });
+});
+
+describe("the buttons for how much of a record to show", () => {
+  it("show as many days as they say", () => {
+    const buttons = [...page.matchAll(/data-r="(\w+)">([^<]+)</g)].map(([, days, says]) => [says, days]);
+    const days = (n: number, unit: number) => String(Math.floor(n * unit));
+    expect(buttons).toEqual([["Whole record", "all"], ["2 years", days(2, 365)], ["6 months", days(6, 365 / 12)]]);
+  });
+});
+
+describe("the first page", () => {
+  it("opens on the health map, with the two drops after it", () => {
+    const home = page.slice(page.indexOf('id="view-overview"'), page.indexOf('id="view-explore"'));
+    expect(all(home, / id="(field-map|drop-\w+)"/g)).toEqual(["field-map", "drop-gauge", "drop-seawater"]);
+  });
+});
+
+describe("the links on the first page", () => {
+  const links = all(page, /href="(#explore\/[^"]+)"/g);
+
+  it("lead to readings that show what they say", () => {
+    expect(links).toHaveLength(6);
+    const labels = links.map((hash) => {
+      const { well: name, channel, date } = parseHash(hash);
+      expect(exploreHash(name!, channel!, date!)).toBe(hash);
+      return trustAt(field, well(name!), channel!, dayIn(well(name!), date!), false);
+    });
+    expect(labels).toEqual(["failed", "failed", "suspect", "suspect", "failed", "valid"]);
   });
 
-  it("has a height for each stop, and a summary that is the shortest", () => {
-    const peek = Number(css.match(/--peek: (\d+)px/)?.[1]);
-    const half = Number(css.match(/--half: (\d+)svh/)?.[1]);
-    expect(peek).toBeGreaterThan(0);
-    expect((half / 100) * 500).toBeGreaterThan(peek);
-    expect(css).toContain('.ex[data-stop="peek"] { --sheet: var(--peek); }');
-    expect(css).toContain('.ex[data-stop="full"] .insp { height:');
+  it("lead to each of the four checks, and to the code", () => {
+    const checks = all(page, /href="#evidence\/(\w+)"/g);
+    expect(checks).toEqual(["planted", "review", "crew", "engineer"]);
+    expect(all(code["./evidence.ts"], /\bid: "(\w+)"/g)).toEqual(checks);
+    expect(code["./evidence.ts"]).toContain("Four checks compare their results");
+    expect(page).toContain(`href="${REPO}"`);
+  });
+});
+
+describe("the room kept for the drawings before they are drawn", () => {
+  it("is the height that each is drawn at", () => {
+    const room = (rules: string, name: string) => Number(rules.match(new RegExp(`\\n *\\.${name} \\{[^}]*min-height: (\\d+)px`))?.[1]);
+    const [wide, tablet, phone] = [css.slice(0, css.indexOf("@media")), media("(max-width: 1100px)"), media("(max-width: 760px)")];
+    expect([wide, phone].map((rules) => room(rules, "drop-chart"))).toEqual([heightOf(false), heightOf(true)]);
+    const wells = field.wells.length;
+    expect([wide, tablet, phone].map((rules) => room(rules, "field-map"))).toEqual([mapHeight(wells, false, false), mapHeight(wells, false, true), mapHeight(wells, true, true)]);
+  });
+
+  it("is no wider than its column, so an empty drawing never widens a phone's page", () => {
+    expect(css).toMatch(/\ncanvas \{[^}]*max-width: 100%;/);
+  });
+});
+
+describe("the page's type", () => {
+  it("is never smaller than 12 pixels, in the page or on a chart", () => {
+    const sizes = [...all(css, /font-size: (\d+(?:\.\d+)?)px/g), ...all(css, /font: [^;]*?(\d+)px/g), ...all(css, /clamp\((\d+)px/g)].map(Number);
+    const drawn = all(source, /`(?:\d+ )?(\d+)px \$\{FONT\}`/g).map(Number);
+    expect(sizes.length).toBeGreaterThan(60);
+    expect(drawn.length).toBeGreaterThan(5);
+    expect([...sizes, ...drawn].filter((px) => px < 12)).toEqual([]);
+  });
+});
+
+describe("a phone", () => {
+  it("has a handle on the sheet that works from the keyboard", () => {
+    expect(page.match(/<(\w+)[^>]*id="sheet-handle"/)?.[1]).toBe("button");
+  });
+
+  it("gives the buttons in the sheet and the theme switch 44 pixels, and reaches as far around the words of a link", () => {
+    expect(media("(max-width: 1100px)")).toContain(".sheet .steps button { min-height: 44px; }");
+    expect(media("(max-width: 1100px)")).toContain(".sheet .tool { width: 44px; height: 44px;");
+    expect(media("(max-width: 1100px)")).toMatch(/\.under::before[^{]*\{ content: ""; position: absolute; inset: -11px 0; \}/);
+    expect(media("(max-width: 760px)")).toContain(".theme-switch { width: 44px; height: 44px;");
   });
 });
 
 describe("a printed page", () => {
-  it("puts the reading after the charts, so the drawer covers nothing", () => {
-    const print = css.match(/@media print \{([\s\S]*?)\n\}/)?.[1] ?? "";
-    expect(print).toMatch(/\.insp \{ position: static; height: auto;/);
-    const fixed = css.indexOf(".insp { position: fixed");
-    expect(fixed).toBeGreaterThan(0);
-    expect(css.slice(css.lastIndexOf("@media", fixed), fixed)).toMatch(/^@media screen and /);
-  });
-});
-
-describe("the flagged table", () => {
-  it("shows the date beside the reading at each width where the date column is hidden", () => {
-    const narrow = [...css.matchAll(/@container[^{]*\(max-width: (\d+)px\) \{([\s\S]*?)\n\}/g)];
-    const hides = narrow.filter(([, , body]) => /\.c-date[^{]*\{ display: none/.test(body));
-    expect(narrow.length).toBeGreaterThan(0);
-    expect(hides).toHaveLength(1);
-    expect(hides[0][2]).toMatch(/\.from \{ display: block/);
+  it("leaves out the menu and the controls, and has the reading in full", () => {
+    const print = media("print");
+    expect(print).toMatch(/\.bar, \.picker, \.range, \.cta, \.tip, #over \{ display: none; \}/);
+    expect(print).toMatch(/\.side \{ position: static; max-height: none; \}/);
   });
 });

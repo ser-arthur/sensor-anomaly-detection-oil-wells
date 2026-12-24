@@ -1,234 +1,138 @@
 import { describe, expect, it } from "vitest";
 import {
-  HANDLE,
-  STOPS,
+  changed,
   dayOf,
   exploreHash,
-  flaggedOf,
-  foldButton,
+  flooded,
+  formatDate,
+  formatNumber,
+  has,
   isoOf,
   niceStep,
   parseHash,
+  pumped,
   reasonsAt,
-  roleText,
-  ruleParts,
-  rulesOf,
-  runs,
-  settle,
-  snippetSeries,
-  stepStop,
-  summarise,
+  shutIn,
+  STOP,
+  stopped,
   trustAt,
   valueAt,
-  wellsText,
 } from "./model";
-import type { Field, Series } from "./types";
+import rulesPage from "./rules.ts?raw";
+import type { Field, Well } from "./types";
+import wellPage from "./wells.ts?raw";
 
 const field = {
   trust: ["valid", "allocated", "suspect", "from_failed_input", "failed", "missing", "not_fitted"],
-  reason_sets: ["", "held_value", "failed_gauge", "dropout"],
-  reasons: {
-    held_value: { rule: "R3", trust: "suspect", text: "" },
-    failed_gauge: { rule: "R1", trust: "failed", text: "" },
-    dropout: { rule: "R2", trust: "failed", text: "" },
-  },
+  contexts: ["flowing", "flowing_part", "injecting", "injecting_part", "shut_in", "before_start", "empty_row", "no_row"],
+  reason_sets: ["", "held_value", "failed_gauge", "dropout", "pumped_in"],
 } as unknown as Field;
 
-// Six days of one well: two valid days, two held, then two failed; the events layer fails day 1.
-const series: Series = {
+// Six days of one well: a full day, two part days, two days closed with seawater pumped in on the first, and a day the file
+// leaves out. The crew's reports fail the downhole pressure of the second day.
+const well: Well = {
+  name: "F-0",
+  role: "Producer",
   start: "2010-10-10",
   days: 6,
+  context: [0, 1, 1, 4, 4, 7],
+  closed: [[3, 4]],
+  order: ["hours", "dhp", "dht", "whp", "wht", "annulus"],
   channels: {
-    dhp: { v: [250, 251, 251, 251, 0, 0], t: "002244", r: [0, 0, 1, 1, 2, 2] },
-    whp: { v: [30, null, 31, 0, 31, 31], t: "050400", r: [0, 0, 0, 3, 0, 0] },
+    hours: { v: [24, 18, 18.5, 0, 0, null], t: "000005", r: [0, 0, 0, 0, 0, 0] },
+    dhp: { v: [250, 251, 251, 290, 0, null], t: "002045", r: [0, 0, 1, 4, 2, 0] },
+    dht: { v: [101, 100, 101, 60, 0, null], t: "000045", r: [0, 0, 0, 4, 2, 0] },
+    whp: { v: [30, null, 31, 90, 88, null], t: "050005", r: [0, 0, 0, 0, 0, 0] },
+    wht: { v: [60, 58, 59, 12, 10, null], t: "000005", r: [0, 0, 0, 0, 0, 0] },
+    annulus: { v: [0, 0, 0, 0, 0, null], t: "666665", r: [0, 0, 0, 0, 0, 0] },
   },
   events_diff: [["dhp", 1, 4, 3]],
 };
+const each = <T>(f: (day: number) => T): T[] => Array.from({ length: well.days }, (_, day) => f(day));
 
-describe("dates", () => {
-  it("counts days from the start of a series, across a leap day", () => {
+describe("dates and numbers", () => {
+  it("counts days from the start of a record, across a leap day", () => {
     expect(dayOf("2010-10-10", "2010-10-12")).toBe(2);
     expect(dayOf("2016-02-28", "2016-03-01")).toBe(2);
     expect(isoOf("2016-02-28", 2)).toBe("2016-03-01");
   });
-});
 
-describe("trust", () => {
-  it("reads each day's trust, reasons and value", () => {
-    expect(trustAt(field, series, "dhp", 2, false)).toBe("suspect");
-    expect(reasonsAt(field, series, "dhp", 4, false)).toEqual(["failed_gauge"]);
-    expect(valueAt(series, "whp", 1)).toBeNull();
-  });
-
-  it("treats days outside the series and unknown channels as missing", () => {
-    expect(trustAt(field, series, "dhp", -1, false)).toBe("missing");
-    expect(trustAt(field, series, "dhp", 6, false)).toBe("missing");
-    expect(trustAt(field, series, "gas", 0, false)).toBe("missing");
-    expect(reasonsAt(field, series, "gas", 0, false)).toEqual([]);
-  });
-
-  it("applies the events layer only when it is on", () => {
-    expect(trustAt(field, series, "dhp", 1, false)).toBe("valid");
-    expect(trustAt(field, series, "dhp", 1, true)).toBe("failed");
-    expect(reasonsAt(field, series, "dhp", 1, true)).toEqual(["dropout"]);
-  });
-
-  it("counts readings with a value by trust", () => {
-    const s = summarise(field, series, ["dhp", "whp"], false);
-    expect(s).toEqual({ valid: 6, suspect: 2, failed: 3 });
-    expect(flaggedOf(s)).toBe(5);
+  it("are written the British way", () => {
+    expect(formatDate("2010-10-10", 2)).toBe("12 October 2010");
+    expect(formatNumber(149866, 0)).toBe("149,866");
+    expect(formatNumber(58, 1)).toBe("58.0");
   });
 });
 
-describe("runs", () => {
-  it("joins consecutive days flagged the same way, in date order", () => {
-    const found = runs(field, series, ["dhp", "whp"], false);
-    expect(found.map((r) => [r.channel, r.trust, r.from, r.to])).toEqual([
-      ["dhp", "suspect", 2, 3],
-      ["whp", "failed", 3, 3],
-      ["dhp", "failed", 4, 5],
-    ]);
-    expect(rulesOf(field, found[0].reasons)).toEqual(["R3"]);
+describe("a reading's label", () => {
+  it("is read with its reasons and its value", () => {
+    expect(trustAt(field, well, "dhp", 2, false)).toBe("suspect");
+    expect(reasonsAt(field, well, "dhp", 4, false)).toEqual(["failed_gauge"]);
+    expect(valueAt(well, "whp", 1)).toBeNull();
   });
 
-  it("splits a run where the events layer changes a day", () => {
-    const found = runs(field, series, ["dhp"], true);
-    expect(found.map((r) => [r.trust, r.from, r.to])).toEqual([
-      ["failed", 1, 1],
-      ["suspect", 2, 3],
-      ["failed", 4, 5],
-    ]);
+  it("is missing outside the record, and for a reading the well doesn't have", () => {
+    expect([-1, 6].map((day) => trustAt(field, well, "dhp", day, false))).toEqual(["missing", "missing"]);
+    expect(trustAt(field, well, "gas", 0, false)).toBe("missing");
+    expect(reasonsAt(field, well, "gas", 0, false)).toEqual([]);
+    expect(valueAt(well, "gas", 0)).toBeNull();
+  });
+
+  it("takes in the crew's reports only when they are asked for", () => {
+    expect([false, true].map((events) => trustAt(field, well, "dhp", 1, events))).toEqual(["valid", "failed"]);
+    expect(reasonsAt(field, well, "dhp", 1, true)).toEqual(["dropout"]);
+  });
+
+  it("tells a reading the well has from a column of zeros", () => {
+    expect(has(field, well, "wht")).toBe(true);
+    expect(has(field, well, "annulus")).toBe(false);
+    expect(has(field, well, "gas")).toBe(false);
   });
 });
 
-describe("snippets", () => {
-  it("make a stretch of a well into a series of its own", () => {
-    const s = snippetSeries({ key: "x", well: "F-12", channel: "dhp", start: "2010-10-11", end: "2010-10-13", v: [1, 2, 3], t: "000", r: [0, 0, 0] });
-    expect(s.days).toBe(3);
-    expect(trustAt(field, s, "dhp", 2, true)).toBe("valid");
+describe("a real change in the well", () => {
+  it("is a day closed, or a stop of six hours or more", () => {
+    expect(STOP).toBe(6);
+    expect(each((d) => shutIn(field, well, d))).toEqual([false, false, false, true, true, false]);
+    expect(each((d) => stopped(field, well, d))).toEqual([null, "part", null, "all", "all", null]);
+    expect([rulesPage, wellPage].filter((text) => text.includes("for six hours or more"))).toHaveLength(2);
+  });
+
+  it("is seawater pumped in, on the gauge that cools and on the pressures that rise with it", () => {
+    expect(each((d) => flooded(field, well, d, false))).toEqual([false, false, false, true, false, false]);
+    expect(["dhp", "dht", "whp", "wht"].map((c) => pumped(field, well, c, 3, false))).toEqual([true, true, true, false]);
+  });
+
+  it("is never a reading that is flagged", () => {
+    expect(each((d) => changed(field, well, "wht", d, false))).toEqual([false, true, false, true, true, false]);
+    expect(each((d) => changed(field, well, "dhp", d, false))).toEqual([false, true, false, true, false, false]);
+    expect(each((d) => changed(field, well, "dhp", d, true))).toEqual([false, false, false, true, false, false]);
   });
 });
 
 describe("links", () => {
-  it("reads a link to a reading, with a space in the well's name", () => {
-    expect(parseHash("#explore/F-15%20D/dht/2016-07-10")).toEqual({
-      view: "explore",
-      well: "F-15 D",
-      channel: "dht",
-      date: "2016-07-10",
-      events: false,
-    });
+  it("lead to a reading, with a space in the well's name", () => {
+    expect(parseHash("#explore/F-15%20D/dht/2016-07-10")).toEqual({ view: "explore", well: "F-15 D", channel: "dht", date: "2016-07-10", events: false });
     expect(parseHash(exploreHash("F-14", "whp", "2008-05-14", true)).events).toBe(true);
   });
 
-  it("ignores a date that is not a date, and an unknown view", () => {
-    expect(parseHash("#explore/F-12/dhp/soon").date).toBeUndefined();
-    expect(parseHash("#nowhere").view).toBe("overview");
-    expect(parseHash("").view).toBe("overview");
+  it("lead to a rule or a check", () => {
     expect(parseHash("#rules/R3")).toEqual({ view: "rules", section: "R3" });
+    expect(parseHash("#evidence/crew")).toEqual({ view: "evidence", section: "crew" });
+  });
+
+  it("lead to the first page when they can't be read", () => {
+    const broken = ["", "#", "#nowhere", "#%", "#explorer", "#%E0%A4%A"];
+    expect(broken).toHaveLength(6);
+    expect(broken.map((hash) => parseHash(hash).view)).toEqual(broken.map(() => "overview"));
+    expect(parseHash("#explore/F-12/dhp/soon").date).toBeUndefined();
   });
 });
 
-describe("axis and labels", () => {
-  it("picks round steps", () => {
+describe("the steps of an axis", () => {
+  it("are round", () => {
     expect(niceStep(400, 4)).toBe(100);
     expect(niceStep(58, 4)).toBe(20);
     expect(niceStep(0.9, 3)).toBeCloseTo(0.5);
-  });
-
-  it("names each well's role", () => {
-    expect(roleText("F-12", "Producer")).toBe("Producer");
-    expect(roleText("F-4", "Water injector")).toBe("Water injector");
-    expect(roleText("F-5", "Water injector, then a producer from April 2016")).toBe("Injector, then producer");
-  });
-});
-
-describe("rule codes in text", () => {
-  it("splits out each code from R1 to R13 and E1 to E4, keeping the text between", () => {
-    expect(ruleParts("R13 caught 70 of 96, R3's flags held, R1 and E4 too. R14, ER1 and R0 stay text.")).toEqual([
-      { code: "R13" },
-      " caught 70 of 96, ",
-      { code: "R3" },
-      "'s flags held, ",
-      { code: "R1" },
-      " and ",
-      { code: "E4" },
-      " too. R14, ER1 and R0 stay text.",
-    ]);
-  });
-
-  it("gives back text with no code whole", () => {
-    expect(ruleParts("Every planted fault of five kinds was caught.")).toEqual(["Every planted fault of five kinds was caught."]);
-  });
-});
-
-describe("wells by role", () => {
-  it("counts Volve's wells, with F-5 as the well that did both", () => {
-    const roles = [
-      ...Array<string>(5).fill("Producer"),
-      "Water injector, then a producer from April 2016",
-      "Water injector",
-    ];
-    expect(wellsText(roles)).toBe("5 produce oil, 1 pumps water in, 1 did both");
-  });
-
-  it("uses the singular for one well and leaves out a role no well has", () => {
-    expect(wellsText(["Producer", "Water injector", "Water injector"])).toBe("1 produces oil, 2 pump water in");
-    expect(wellsText(["Producer", "Producer"])).toBe("2 produce oil");
-  });
-});
-
-describe("the button that opens the calculated readings on the health map", () => {
-  it("says Show or Hide on a wide screen", () => {
-    expect(foldButton(4, true, false)).toEqual({ text: "Show 4", chevron: null, name: "Show 4 calculated readings" });
-    expect(foldButton(4, false, false)).toEqual({ text: "Hide", chevron: null, name: "Hide 4 calculated readings" });
-  });
-
-  it("is the count and a chevron on phones, so it stays inside the label column", () => {
-    expect(foldButton(4, true, true)).toEqual({ text: "4", chevron: "chev-r", name: "Show 4 calculated readings" });
-    expect(foldButton(3, false, true)).toEqual({ text: "3", chevron: "chev-d", name: "Hide 3 calculated readings" });
-  });
-
-  it("has a name that contains the words on the button, for voice control", () => {
-    const states = [true, false].flatMap((folded) => [true, false].map((onPhone) => foldButton(4, folded, onPhone)));
-    expect(states).toHaveLength(4);
-    expect(states.filter((b) => !b.name.includes(b.text))).toEqual([]);
-  });
-});
-
-describe("the reading's drawer", () => {
-  const heights = [88, 279, 550];
-
-  it("comes to rest at the nearest stop when it is let go slowly", () => {
-    const cases: [number, string][] = [[88, "peek"], [180, "peek"], [190, "half"], [279, "half"], [410, "half"], [420, "full"], [550, "full"]];
-    expect(cases).toHaveLength(7);
-    for (const [height, stop] of cases) expect(settle(height, 0, heights)).toBe(stop);
-  });
-
-  it("goes on to the next stop when it is flicked, and stays at either end", () => {
-    const cases: [number, number, string][] = [
-      [100, 1, "half"],
-      [300, 1, "full"],
-      [550, 1, "full"],
-      [540, -1, "half"],
-      [270, -1, "peek"],
-      [88, -1, "peek"],
-    ];
-    expect(cases).toHaveLength(6);
-    for (const [height, speed, stop] of cases) expect(settle(height, speed, heights)).toBe(stop);
-  });
-
-  it("moves one stop at a time from the keyboard", () => {
-    expect(STOPS.map((stop) => stepStop(stop, 1))).toEqual(["half", "full", "full"]);
-    expect(STOPS.map((stop) => stepStop(stop, -1))).toEqual(["peek", "peek", "half"]);
-  });
-
-  it("has a handle that always leads to another stop, with a name that says which way", () => {
-    expect(STOPS).toHaveLength(3);
-    for (const stop of STOPS) {
-      const up = STOPS.indexOf(HANDLE[stop].to) - STOPS.indexOf(stop);
-      expect(up).not.toBe(0);
-      expect(HANDLE[stop].name).toMatch(up > 0 ? /^Open / : /^Lower /);
-    }
   });
 });

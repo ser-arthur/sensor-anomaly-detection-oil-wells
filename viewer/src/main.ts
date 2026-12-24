@@ -1,127 +1,131 @@
 import "@fontsource/ibm-plex-sans/latin-400.css";
 import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-mono/latin-400.css";
-import "@fontsource/ibm-plex-mono/latin-500.css";
 import "./style.css";
 
-import { readColours } from "./chart";
 import { loadField } from "./data";
-import { $, el, icon } from "./dom";
-import { bindExplore, openExplore, redrawExplore } from "./explore";
+import { el } from "./dom";
+import { readColours } from "./draw";
+import { renderEvidence } from "./evidence";
 import { parseHash, THEME_KEY, themeSwitch, type Theme, type View } from "./model";
 import { renderOverview } from "./overview";
-import { renderEvidence, renderRules } from "./reference";
+import { renderRules } from "./rules";
 import type { Field } from "./types";
+import { bindWells, introduce, leaveWells, openWells, redrawWells } from "./wells";
 
 const root = document.documentElement;
-const TITLES: Record<View, string> = { overview: "Overview", explore: "Explore", evidence: "Evidence", rules: "Rules" };
+const NAME = "Sensor anomaly detection for oil wells";
+const TITLES: Record<View, string> = { overview: "", explore: "Wells", rules: "Rules", evidence: "Evidence" };
 
-function crumbs(view: View, detail?: string): void {
-  const box = $("crumbs");
-  box.textContent = "";
-  const parts: [string, boolean][] = [["Volve", true], [TITLES[view], !!detail]];
-  if (detail) parts.push([detail, false]);
-  parts.forEach(([text, hideOnPhone], i) => {
-    if (i) {
-      const chevron = icon("chev-r");
-      if (hideOnPhone || parts[i - 1][1]) chevron.classList.add("hide-p");
-      box.append(chevron);
-    }
-    box.append(el(i === parts.length - 1 ? "b" : "span", hideOnPhone ? "hide-p" : null, text));
-  });
+/** The field file, once it is here, and the promise of it. */
+let field: Field | null = null;
+const data = load();
+
+async function load(): Promise<Field> {
+  // The drawings are lettered in the page's own type, so they wait for it, and use the next in line if it can't be had.
+  const type = ["400 13px", "500 14px"].map((font) => document.fonts.load(font + " 'IBM Plex Sans'"));
+  [field] = await Promise.all([loadField(), Promise.allSettled(type)]);
+  return field;
 }
 
 let lastView: View | null = null;
+/** The pages that have been filled in. */
+const filled = new Set<View>(["overview"]);
 
-function show(field: Field, scroll: boolean): void {
-  readColours();
+/** Turns to the page that the address names. What needs no data is there at once, and the rest waits out of sight. */
+async function show(scroll: boolean): Promise<void> {
   const route = parseHash(location.hash);
-  document.querySelectorAll<HTMLElement>(".view").forEach((v) => v.classList.toggle("on", v.id === "view-" + route.view));
+  root.dataset.page = route.view;
   document.querySelectorAll<HTMLElement>("[data-view]").forEach((a) => {
     if (a.dataset.view === route.view) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
-  document.title = (route.view === "overview" ? "" : TITLES[route.view] + ", ") + "Volve Well Surveillance";
-  if (route.view === "explore") {
-    crumbs("explore", route.well);
-    openExplore(field, route).then(() => crumbs("explore", parseHash(location.hash).well));
-  } else if (route.view === "evidence") {
-    crumbs("evidence");
-    renderEvidence(route.section);
-  } else if (route.view === "rules") {
-    crumbs("rules");
-    renderRules(field, route.section);
-  } else {
-    crumbs("overview");
-    renderOverview(field);
-  }
-  if (scroll && (route.view !== lastView || !route.section) && route.view !== "explore") window.scrollTo(0, 0);
-  if (scroll && route.view === "explore" && lastView !== "explore") window.scrollTo(0, 0);
+  const name = route.view === "explore" ? (route.well ?? "Wells") : TITLES[route.view];
+  document.title = (name ? name + ", " : "") + NAME;
+  if (scroll && (route.view !== lastView || (route.view !== "explore" && !route.section))) scrollTo(0, 0);
   lastView = route.view;
+  document.body.classList.toggle("waiting", !filled.has(route.view));
+  if (route.view === "explore") introduce(route);
+  else leaveWells();
+  if (route.view === "evidence") renderEvidence(route.section);
+  else {
+    const field = await data;
+    readColours();
+    if (route.view === "explore") await openWells(field, route);
+    else if (route.view === "rules") renderRules(field, route.section);
+    else renderOverview(field);
+  }
+  filled.add(route.view);
+  if (root.dataset.page === route.view) document.body.classList.remove("waiting");
 }
 
 const onScreen = (): Theme => (root.dataset.theme === "light" ? "light" : "dark");
-
-/** The theme switches: one in the side rail, and one in the top bar on phones, where the rail is hidden. */
 const switches = () => document.querySelectorAll<HTMLButtonElement>(".theme-switch");
 
-/** Puts a theme on screen, and labels each switch with the theme it leads to. */
 function setTheme(theme: Theme): void {
   root.dataset.theme = theme;
-  const offer = themeSwitch(theme);
-  for (const button of switches()) button.setAttribute("aria-label", offer.label);
-  $("theme-tip").textContent = offer.tip;
+  for (const button of switches()) {
+    button.setAttribute("aria-label", themeSwitch(theme).label);
+    button.title = themeSwitch(theme).tip;
+  }
 }
 
-function redraw(field: Field): void {
+/** Draws the page on screen again, in new colours or at a new width. */
+function redraw(): void {
+  if (!field) return;
   readColours();
-  const view = parseHash(location.hash).view;
+  const { view } = parseHash(location.hash);
   if (view === "overview") renderOverview(field);
-  if (view === "explore") redrawExplore();
+  if (view === "explore") redrawWells();
+  if (view === "rules") renderRules(field);
 }
 
-async function start(): Promise<void> {
+function failed(error: unknown): void {
+  document.querySelector(".failed-load")?.remove();
+  document.body.prepend(el("p", "failed-load", "The data could not be loaded. " + String(error)));
+}
+
+function bindTheme(): void {
   setTheme(onScreen());
-  const [field] = await Promise.all([
-    loadField(),
-    Promise.all(["400 13px 'IBM Plex Sans'", "500 14px 'IBM Plex Sans'", "400 11px 'IBM Plex Mono'", "500 13px 'IBM Plex Mono'"].map((f) => document.fonts.load(f))),
-  ]);
-  bindExplore();
-  addEventListener("hashchange", () => show(field, true));
-  let wait = 0;
-  addEventListener("resize", () => {
-    clearTimeout(wait);
-    wait = setTimeout(() => redraw(field), 120);
-  });
   for (const button of switches()) {
     button.onclick = () => {
-      const next = themeSwitch(onScreen()).next;
+      const { next } = themeSwitch(onScreen());
       setTheme(next);
       try {
         localStorage.setItem(THEME_KEY, next);
       } catch {
         // Storage is blocked: the choice lasts until the page is reloaded.
       }
-      redraw(field);
+      redraw();
     };
   }
-  // Paper is white, so the page prints in the light theme, charts included, then returns to the theme on screen.
-  let beforePrint: Theme = "dark";
+  let screen: Theme = "dark";
   addEventListener("beforeprint", () => {
-    beforePrint = onScreen();
+    screen = onScreen();
+    document.body.classList.add("paper");
     setTheme("light");
-    redraw(field);
+    redraw();
   });
   addEventListener("afterprint", () => {
-    setTheme(beforePrint);
-    redraw(field);
+    document.body.classList.remove("paper");
+    setTheme(screen);
+    redraw();
   });
-  show(field, false);
-  document.body.classList.add("ready");
 }
 
-start().catch((error: unknown) => {
-  const box = el("div", "failed-load");
-  box.append(el("b", null, "The data could not be loaded."), el("span", null, String(error)));
-  document.body.prepend(box);
-});
+function bindWidth(): void {
+  let wait = 0;
+  let width = innerWidth;
+  addEventListener("resize", () => {
+    // A phone's address bar changes the height as the page scrolls. Only a new width needs a new drawing.
+    if (innerWidth === width) return;
+    width = innerWidth;
+    clearTimeout(wait);
+    wait = setTimeout(redraw, 120);
+  });
+}
+
+bindTheme();
+bindWidth();
+bindWells();
+addEventListener("hashchange", () => show(true).catch(failed));
+show(false).catch(failed);

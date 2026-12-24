@@ -170,7 +170,7 @@ pytest
 | `python -m surveillance.events` | Builds the table with and without the events layer, and prints what changes |
 | `python -m surveillance.viewer` | Writes the viewer's data to `viewer/public/data/`: a field file, and one file for each well. `python -m surveillance.viewer page` writes the earlier single-file viewer to `output/viewer/index.html` |
 
-The viewer is a TypeScript app in `viewer/`, built with Vite: pick a well, see every reading over time coloured by trust, and click any reading to see why it has its label. With Node 22 or later, after `python -m surveillance.viewer`:
+The viewer is a TypeScript app in `viewer/`, built with Vite. Pick a well to see the faults and the real changes in its record, and click any reading to see its label and the reasons for it. With Node 22 or later, after `python -m surveillance.viewer`:
 
 ```
 cd viewer
@@ -178,7 +178,7 @@ npm install
 npm run dev
 ```
 
-`npm test` runs its tests, and `npm run build` writes the site to `viewer/dist/`. Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages.
+`npm test` runs its tests, which read the data files, and `npm run build` writes the site to `viewer/dist/`. Each push to `main` runs the tests, builds the site and publishes it to GitHub Pages.
 
 ## Data and licence
 

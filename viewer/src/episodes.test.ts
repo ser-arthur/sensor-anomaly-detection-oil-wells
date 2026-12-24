@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest";
+import { episodes, months, OUTSIDE, PLACES, shutIns, span, spans, tell, type Episode } from "./episodes";
+import { shutIn, trustAt } from "./model";
+import { dayIn, field, well, wells } from "./testdata";
+import type { Well } from "./types";
+import { SAID } from "./words";
+
+const listOf = (w: Well, kind: "faults" | "changes" | "outside") =>
+  episodes(field, w, false).filter((e) => (OUTSIDE.includes(e.cause) ? "outside" : e.trust === "valid" ? "changes" : "faults") === kind);
+const told = (w: Well, all: Episode[]) => all.map((e) => tell(field, w, e)).map(({ title, when }) => `${title}, ${when}`);
+const longest = (e: Episode) => Math.max(...e.spells.map(([from, to]) => to - from + 1));
+
+// What the wells' pages list, largest first.
+const FAULTS: Record<string, string[]> = {
+  "F-12": [
+    "Downhole gauge failed, From 12 October 2010 to the end",
+    "Wellhead gauges stuck on one value, 19 to 26 April, and 28 and 29 October 2011",
+    "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
+    "Downhole gauge stuck on one value, 12 to 19 May 2008",
+    "Downhole gauge read too cold, 20 and 21 May, and 29 and 30 June 2008",
+    "Hours on stream with no volume, 13 and 26 December 2011",
+    "Downhole gauge dropped out, 29 March and 2 September 2009",
+    "Water volume jumped with no other change, 24 and 25 May, and 22 November 2008",
+    "Negative water volume, 23 April 2008 and 13 August 2012",
+    "Downhole temperature stuck at 106.0 °C, 8 and 9 October 2008",
+    "Wellhead pressure read zero, 3 June 2008",
+  ],
+  "F-14": [
+    "Downhole temperature stuck, 97 days between August 2008 and March 2016",
+    "Downhole gauge dropped out, 44 days between March 2009 and August 2015",
+    "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
+    "Gauges stuck on one value, 28 and 29 October 2011",
+    "Wellhead temperature stuck at 90.4 °C, 21 to 26 April 2011",
+    "Annulus pressure stuck at 5.1 bar, 4 to 8 July 2008",
+    "Downhole gauge read too cold, 27 September 2013 and 27 June 2014",
+    "Negative water volume, 3 March 2009 and 13 August 2012",
+    "Volume recorded with no hours, 26 December 2011",
+    "Wellhead pressure read zero, 5 September 2009",
+  ],
+  "F-11": [
+    "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
+    "Downhole temperature stuck, 7 days between July 2015 and August 2016",
+    "Downhole gauge dropped out, 24 July, and 28 and 29 July 2013",
+    "Wellhead gauges read zero, 28 and 29 July 2013",
+    "Downhole gauge dropped out, 29 August 2015",
+    "Volume recorded with no hours, 17 January 2015",
+  ],
+  "F-15 D": [
+    "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
+    "Hours on stream with no volume, 29 to 31 January 2014",
+  ],
+  "F-1 C": [
+    "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
+    "Hours on stream with no volume, 3 days between August and December 2014",
+    "Downhole gauge dropped out, 3 days between August 2014 and April 2016",
+    "Downhole temperature stuck at 108.2 °C, 26 to 28 July 2014",
+    "Wellhead gauges read zero, 21 April 2016",
+  ],
+  "F-5": [
+    "Volume recorded with no hours, 13 days between October 2011 and February 2015",
+    "Wellhead pressure read zero, 11 and 12 April 2016",
+  ],
+  "F-4": ["Volume recorded with no hours, 18 days between August 2008 and September 2016"],
+};
+const CHANGES: Record<string, string[]> = {
+  "F-12": ["Well closed, 44 times between March 2008 and September 2016, 217 full days in all"],
+  "F-14": ["Cold seawater pumped in, 30 and 31 July 2016", "Well closed, 33 times between August 2008 and September 2016, 180 full days in all"],
+  "F-11": ["Well closed, 10 times between August 2013 and April 2016, 26 full days in all"],
+  "F-15 D": ["Cold seawater pumped in, 10 to 12 July 2016", "Well closed, 12 times between August 2014 and September 2016, 205 full days in all"],
+  "F-1 C": ["Well closed, 20 times between August 2014 and April 2016, 294 full days in all"],
+  "F-5": ["Well closed, 51 times between September 2008 and September 2016, 257 full days in all"],
+  "F-4": ["Well closed, 60 times between April 2008 and September 2016, 224 full days in all"],
+};
+const OUTSIDE_ITS_LIFE: Record<string, string[]> = {
+  "F-12": ["After it closed for good, 14 August to 17 September 2016"],
+  "F-14": ["Before it started, 12 February to 1 July 2008", "After it closed for good, 22 July to 17 September 2016"],
+  "F-11": ["Before it started, 8 to 22 July 2013"],
+  "F-15 D": ["After it closed for good, 12 July to 17 September 2016"],
+  "F-1 C": ["Before it started, 7 to 10 April 2014"],
+  "F-5": ["After it closed for good, 4 to 17 September 2016"],
+  "F-4": [],
+};
+
+describe("the faults and changes a well's page lists", () => {
+  it.each(wells.map((w) => [w.name, w] as const))("are the ones found on %s", (name, w) => {
+    expect(told(w, listOf(w, "faults"))).toEqual(FAULTS[name]);
+    expect(told(w, [...listOf(w, "changes"), shutIns(field, w)!])).toEqual(CHANGES[name]);
+    expect(told(w, listOf(w, "outside")).sort()).toEqual([...OUTSIDE_ITS_LIFE[name]].sort());
+  });
+
+  it("cover every flagged reading that was measured once, and no other", () => {
+    const measured = PLACES.flatMap((p) => p.channels);
+    let flagged = 0;
+    for (const w of wells) {
+      for (const c of measured) for (let d = 0; d < w.days; d++) if (["suspect", "failed"].includes(trustAt(field, w, c, d, false))) flagged++;
+    }
+    const listed = wells.flatMap((w) => [...listOf(w, "faults"), ...listOf(w, "outside")]).reduce((n, e) => n + e.readings, 0);
+    expect(flagged).toBe(5956);
+    expect(listed).toBe(flagged);
+  });
+
+  it("run only over days on which none of their readings passed", () => {
+    let checked = 0;
+    const wrong: string[] = [];
+    for (const w of wells) {
+      for (const e of listOf(w, "faults")) {
+        for (const [from, to] of e.spells) {
+          for (let d = from; d <= to; d++, checked++) {
+            if (e.channels.every((c) => ["valid", "allocated"].includes(trustAt(field, w, c, d, false)))) wrong.push(`${w.name} ${e.cause} day ${d}`);
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(2000);
+    expect(wrong).toEqual([]);
+  });
+
+  it("open on a day and a reading that show them", () => {
+    const all = wells.flatMap((w) => [...listOf(w, "faults"), ...listOf(w, "outside")].map((e) => ({ w, e })));
+    expect(all).toHaveLength(44);
+    expect(all.filter(({ w, e }) => !["suspect", "failed"].includes(trustAt(field, w, e.open.channel, e.open.day, false)))).toEqual([]);
+    const shut = wells.map((w) => ({ w, e: shutIns(field, w)! }));
+    expect(shut.filter(({ w, e }) => !shutIn(field, w, e.open.day) || trustAt(field, w, e.open.channel, e.open.day, false) !== "valid")).toEqual([]);
+  });
+
+  it("take in the days that the crew's reports add", () => {
+    const w = well("F-1 C");
+    const found = episodes(field, w, true).find((e) => e.cause === "hours")!;
+    expect(tell(field, w, found).when).toBe("4 days between August and December 2014");
+    expect(found.spells).toContainEqual([dayIn(w, "2014-12-04"), dayIn(w, "2014-12-05")]);
+  });
+});
+
+describe("a stretch of days in words", () => {
+  const w = { start: "2014-08-01" } as Well;
+  const day = (iso: string) => Math.round((Date.parse(iso) - Date.parse(w.start)) / 86_400_000);
+
+  it("says a month or a year once", () => {
+    const cases: [string, string, string][] = [
+      ["2014-08-22", "2014-08-22", "22 August 2014"],
+      ["2014-08-22", "2014-08-23", "22 and 23 August 2014"],
+      ["2014-08-22", "2014-08-24", "22 to 24 August 2014"],
+      ["2014-08-31", "2014-09-01", "31 August and 1 September 2014"],
+      ["2014-12-30", "2015-01-02", "30 December 2014 to 2 January 2015"],
+    ];
+    expect(cases).toHaveLength(5);
+    for (const [from, to, words] of cases) expect(span(w, day(from), day(to))).toBe(words);
+  });
+
+  it("joins two stretches, and gives a long one in months", () => {
+    const pair = (...isos: [string, string][]) => spans(w, isos.map(([a, b]) => [day(a), day(b)]));
+    expect(pair(["2014-08-13", "2014-08-13"], ["2014-08-26", "2014-08-26"])).toBe("13 and 26 August 2014");
+    expect(pair(["2014-08-13", "2014-08-14"], ["2014-10-26", "2014-10-26"])).toBe("13 and 14 August, and 26 October 2014");
+    expect(pair(["2014-08-13", "2014-08-14"], ["2015-10-26", "2015-10-26"])).toBe("13 and 14 August 2014, and 26 October 2015");
+    expect(months(w, day("2014-08-13"), day("2014-08-20"))).toBe("August 2014");
+    expect(months(w, day("2014-08-13"), day("2014-10-20"))).toBe("August to October 2014");
+    expect(months(w, day("2014-08-13"), day("2015-10-20"))).toBe("August 2014 to October 2015");
+  });
+});
+
+describe("the sentence at the top of each well's page", () => {
+  /** The first and last year in which a well produced or injected a volume. */
+  const years = (w: Well, channel: "oil" | "wi") => {
+    const days = w.channels[channel].v.flatMap((v, d) => (v && v > 0 && trustAt(field, w, channel, d, false) === "valid" ? [d] : []));
+    return [days[0], days[days.length - 1]].map((d) => new Date(Date.parse(w.start) + d * 86_400_000).toISOString().slice(0, 7));
+  };
+  const between = (from: string, to: string) => `from ${from} to ${to}`;
+
+  it("gives the years that the well ran", () => {
+    const oil = ["F-12", "F-14", "F-11", "F-15 D", "F-1 C"];
+    for (const name of oil) {
+      const [first, last] = years(well(name), "oil").map((m) => m.slice(0, 4));
+      expect(SAID[name], name).toContain("produced oil " + between(first, last));
+    }
+    expect(SAID["F-4"]).toContain("pumped water into the reservoir " + between(...(years(well("F-4"), "wi").map((m) => m.slice(0, 4)) as [string, string])));
+    expect(years(well("F-5"), "wi")[0]).toMatch(/^2008/);
+    expect(years(well("F-5"), "oil")[0]).toBe("2016-04");
+    expect(SAID["F-5"]).toMatch(/^pumped water into the reservoir from 2008, then produced oil from April 2016\./);
+    expect(Object.keys(SAID)).toEqual(wells.map((w) => w.name));
+  });
+
+  it("says what stands out in the well's list", () => {
+    const [gauge] = listOf(well("F-12"), "faults");
+    expect([gauge.cause, gauge.from]).toEqual(["dead", dayIn(well("F-12"), "2010-10-12")]);
+    expect(SAID["F-12"]).toContain("failed in October 2010 and read zero from then on");
+
+    const drops = listOf(well("F-14"), "faults").filter((e) => e.cause === "out" && e.place === "bottom");
+    expect(drops).toHaveLength(1);
+    expect(tell(field, well("F-14"), drops[0]).when).toMatch(/2015$/);
+    expect(SAID["F-14"]).toContain("kept dropping out until 2015");
+
+    expect(Math.max(...listOf(well("F-11"), "faults").map(longest))).toBe(3);
+    expect(SAID["F-11"]).toContain("It had only a few short faults once it had started.");
+    expect(Math.max(...listOf(well("F-1 C"), "faults").map(longest))).toBe(3);
+    expect(SAID["F-1 C"]).toContain("It had few faults, and none lasted more than a few days.");
+
+    const [sea] = listOf(well("F-15 D"), "changes");
+    expect([sea.cause, sea.from]).toEqual(["pumped", dayIn(well("F-15 D"), "2016-07-10")]);
+    expect(SAID["F-15 D"]).toContain("In July 2016 the crew pumped in seawater and closed it for good.");
+
+    expect(["dhp", "dht"].filter((c) => well("F-5").channels[c])).toEqual([]);
+    expect(SAID["F-5"]).toContain("The file has no readings from the bottom of this well.");
+    expect(wells.map((w) => listOf(w, "faults").length)).toEqual([11, 10, 6, 2, 5, 2, 1]);
+    const flagged = wells.map((w) => [...listOf(w, "faults"), ...listOf(w, "outside")].reduce((n, e) => n + e.readings, 0));
+    expect(wells[flagged.indexOf(Math.min(...flagged))].name).toBe("F-4");
+    expect(SAID["F-4"]).toContain("It had the fewest faults of the seven wells.");
+  });
+});

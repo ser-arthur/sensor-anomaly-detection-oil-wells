@@ -1,17 +1,18 @@
 """The data for the reading viewer, the app in `viewer/` that explores the labelled table well by well.
 
-The app shows the whole field's readings by trust, then for one well a map of
-every reading over time, coloured by trust, a chart of one reading at a time,
-and, for any reading clicked, its context, trust and the reasons for them. The
-crew's records and the events layer appear where they cover a reading.
+The app opens on a health map of all seven wells, and on one faulty sensor beside
+one real change in a well. For one well it shows every reading over time, the
+faults and real changes found in it, and, for any reading picked, its label and
+the reasons for it. The crew's records and the events layer appear where they
+cover a reading.
 
 Run from the repo root:
 
     python -m surveillance.viewer        writes the app's data to viewer/public/data/
     python -m surveillance.viewer page   writes the single-file viewer to output/viewer/index.html
 
-The data is a field file, read on the first screen, and one file for each well,
-read when the well is opened.
+The data is a field file, which is all the first page needs, and one file for
+each well, read when a page draws that well.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from pathlib import Path
 import pandas as pd
 
 from surveillance import data, derived, events, records, trust
-from surveillance.rules import REASONS
+from surveillance.rules import FAILED, REASONS, SUSPECT
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE_PATH = Path(__file__).resolve().parent / "viewer_page.html"
@@ -93,7 +94,7 @@ EVENT_NAMES = {
     "unbooked_flow": "Flow with no hours booked",
 }
 
-# Starting points for a newcomer: a well, a reading, a day to open, and the stretch to show.
+# Starting points on the single-file page: a well, a reading, a day to open, and the stretch to show.
 EXAMPLES = [
     {
         "title": "F-12's downhole gauge fails",
@@ -137,19 +138,19 @@ EXAMPLES = [
     },
 ]
 
-
-# Stretches of the record the Overview draws without opening a well: a faulty reading
-# and a real change in a well, set side by side, then the examples.
-SNIPPETS = [
-    {"key": "fault", "well": "F-12", "channel": "dhp", "start": "2010-02-14", "end": "2011-06-09"},
-    {"key": "change", "well": "F-15 D", "channel": "dht", "start": "2016-06-16", "end": "2016-07-12"},
-    *(
-        {"key": f"example-{i}", **{k: e[k] for k in ("well", "channel", "start", "end")}}
-        for i, e in enumerate(EXAMPLES)
-    ),
+# The two drops on the first page: a gauge that fails, and a well with seawater pumped into it. Each is drawn from the
+# reading that drops and a second reading of the same well, which tells the two apart.
+DROPS = [
+    {"well": "F-12", "channels": ["whp", "dhp"], "start": "2010-09-24", "end": "2010-10-31"},
+    {"well": "F-15 D", "channels": ["whp", "dht"], "start": "2016-06-14", "end": "2016-07-11"},
 ]
 
-FIELD_WELL_KEYS = ("name", "role", "start", "days", "summary")
+# The readings counted on the health map. A value worked out from others would count their faults a second time.
+MAPPED = [c for c in CHANNEL_ORDER if c != "dp_tubing" and c not in derived.DERIVED]
+
+# What the field file holds, beside the drops and the rule counts, and what it lists for each well.
+FIELD_KEYS = ("trust", "contexts", "channels", "rules", "reasons", "reason_sets", "events", "records")
+FIELD_WELL_KEYS = ("name", "role", "start", "days", "closed")
 
 
 def _channel_meta(name: str) -> dict:
@@ -268,28 +269,71 @@ def well_file(name: str) -> str:
     return name.lower().replace(" ", "-") + ".json"
 
 
-def _snippet(well: dict, spec: dict) -> dict:
+def closed_days(well: dict) -> list[list[int]]:
+    """The days a well was shut in, as the first and last day of each spell. A date the file leaves out breaks none."""
+    spells: list[list[int]] = []
+    unbroken = False
+    for day, index in enumerate(well["context"]):
+        context = CONTEXTS[index]
+        if context == "shut_in":
+            if unbroken:
+                spells[-1][1] = day
+            else:
+                spells.append([day, day])
+            unbroken = True
+        elif context not in ("empty_row", "no_row"):
+            unbroken = False
+    return spells
+
+
+def flagged_days(well: dict) -> list[list]:
+    """How many of a well's readings are failed or suspect on each day, for the health map.
+
+    Each run of days alike is its first and last day, the number failed, the number suspect, the number with a
+    reading, and the first of the flagged readings, which is the one to open.
+    """
+    labels = {c: well["channels"][c]["t"] for c in MAPPED if c in well["channels"]}
+    runs: list[list] = []
+    for day in range(well["days"]):
+        now = {c: trust.TRUST[int(t[day])] for c, t in labels.items()}
+        failed = [c for c, t in now.items() if t == FAILED]
+        suspect = [c for c, t in now.items() if t == SUSPECT]
+        held = sum(t not in (trust.MISSING, trust.NOT_FITTED) for t in now.values())
+        if not held:
+            continue
+        state = [len(failed), len(suspect), held, next((c for c in now if c in failed or c in suspect), None)]
+        if runs and runs[-1][1] == day - 1 and runs[-1][2:] == state:
+            runs[-1][1] = day
+        else:
+            runs.append([day, day, *state])
+    return runs
+
+
+def _stretch(well: dict, spec: dict) -> dict:
+    """A stretch of one well, with the readings named, in the form of a well of its own."""
     start = pd.Timestamp(well["start"])
-    first = (pd.Timestamp(spec["start"]) - start).days
-    last = (pd.Timestamp(spec["end"]) - start).days
-    channel = well["channels"][spec["channel"]]
-    window = slice(first, last + 1)
-    return {**spec, "v": channel["v"][window], "t": channel["t"][window], "r": channel["r"][window]}
+    window = slice((pd.Timestamp(spec["start"]) - start).days, (pd.Timestamp(spec["end"]) - start).days + 1)
+    return {
+        "name": well["name"],
+        "start": spec["start"],
+        "days": window.stop - window.start,
+        "context": well["context"][window],
+        "channels": {c: {k: v[window] for k, v in well["channels"][c].items()} for c in spec["channels"]},
+        "events_diff": [],
+    }
 
 
 # Which reason wins when one rule gives a reading more than one.
 SEVERITY = {t: i for i, t in enumerate(["valid", "allocated", "suspect", "from_failed_input", "failed"])}
 
 
-def rules_at_work(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> tuple[dict, dict]:
-    """For each rule, the readings it gives a reason for, counted by what its reason says, and one to open.
+def rule_counts(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> dict[str, dict[str, int]]:
+    """For each rule, the readings it gives a reason for, counted by what its reason says.
 
     A rule's reason can be a note on a valid reading, or a flag. The rules are counted in the table built with
-    the rules alone, and the event checks in the one with the events layer. The reading to open is the middle
-    one, by date, of the well and channel the rule finds most.
+    the rules alone, and the event checks in the one with the events layer.
     """
     counts: dict[str, dict[str, int]] = {}
-    examples: dict[str, dict[str, str]] = {}
     keys = ["well", "date", "channel", "rule"]
     for table, prefix in ((rules_only, "R"), (with_events, "E")):
         found_any = table["value"].notna() & (table["reasons"] != "")
@@ -300,24 +344,20 @@ def rules_at_work(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> tuple[
         rows = rows[rows["rule"].str.startswith(prefix)].groupby(keys, as_index=False)["says"].max()
         for (rule, says), n in rows.groupby(["rule", "says"]).size().items():
             counts.setdefault(rule, {})[list(SEVERITY)[says]] = int(n)
-        for rule, found in rows.groupby("rule"):
-            well, channel = found.groupby(["well", "channel"]).size().idxmax()
-            dates = found.loc[(found["well"] == well) & (found["channel"] == channel), "date"].sort_values()
-            middle = dates.iloc[len(dates) // 2]
-            examples[rule] = {"well": well, "channel": channel, "date": middle.strftime("%Y-%m-%d")}
-    return counts, examples
+    return counts
 
 
 def site_data(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> tuple[dict, dict[str, dict]]:
     """The app's field file and each well's file, keyed by well."""
     full = payload(rules_only, with_events)
-    wells = {w["name"]: w for w in full["wells"]}
-    counts, examples = rules_at_work(rules_only, with_events)
-    field = {key: value for key, value in full.items() if key != "wells"}
-    field["wells"] = [{**{k: w[k] for k in FIELD_WELL_KEYS}, "file": well_file(w["name"])} for w in full["wells"]]
-    field["snippets"] = [_snippet(wells[s["well"]], s) for s in SNIPPETS]
-    field["rule_counts"] = counts
-    field["rule_examples"] = examples
+    wells = {w["name"]: {**w, "closed": closed_days(w)} for w in full["wells"]}
+    field = {key: full[key] for key in FIELD_KEYS}
+    field["wells"] = [
+        {**{k: w[k] for k in FIELD_WELL_KEYS}, "flagged": flagged_days(w), "file": well_file(name)}
+        for name, w in wells.items()
+    ]
+    field["drops"] = [_stretch(wells[spec["well"]], spec) for spec in DROPS]
+    field["rule_counts"] = rule_counts(rules_only, with_events)
     return field, wells
 
 

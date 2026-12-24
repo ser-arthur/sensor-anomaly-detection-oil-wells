@@ -1,0 +1,133 @@
+// The Evidence page: four checks of the labels, each against answers that come from somewhere other than the rules.
+import { $, el, lines, link, square } from "./dom";
+import { exploreHash, formatDate, LABEL, REPO } from "./model";
+
+/** Each kind of planted fault, with the share of them that was caught. */
+const PLANTED: [string, number][] = [
+  ["Sensor sticks for 3 to 6 days", 100],
+  ["Sensor reads zero for a day", 100],
+  ["Sensor works for part of a day", 100],
+  ["Producing day recorded with no hours", 100],
+  ["Every producing well repeats the day before", 100],
+  ["Sensor comes back 6 to 20 bar off", 73],
+  ["Water volume recorded too high", 38],
+];
+
+/** The second round: the share of the flags each agent confirmed, with each rule counted by the readings it flags, and the share of the valid readings that both found sound. */
+const AGENTS: [string, number][] = [
+  ["Flags confirmed by Agent A", 82],
+  ["Flags confirmed by Agent B", 67],
+  ["Valid readings with no fault found", 100],
+];
+
+/** What the file holds for a day, its label, and what the crew wrote that day. */
+export const CREW: { well: string; channel: string; date: string; reads: string; label: string; colour: string; at: string; wrote: string }[] = [
+  { well: "F-12", channel: "dhp", date: "2009-03-16", reads: "Pressure at the bottom, 290.4 bar", label: LABEL.valid, colour: "valid", at: "11:45", wrote: "checked readings against DHPG. Read 290.1 bar." },
+  { well: "F-14", channel: "dhp", date: "2016-08-01", reads: "Pressure at the bottom, 140.1 bar", label: LABEL.suspect, colour: "suspect", at: "midnight", wrote: "Read 274 bar on DHPG" },
+  { well: "F-15 D", channel: "dht", date: "2016-07-10", reads: "Temperature at the bottom, 45.8\u00a0°C", label: "Valid, a real change", colour: "change", at: "00:30", wrote: "Continued pumping sea water." },
+];
+
+const ENGINEER: [string, number][] = [
+  ["Flags confirmed", 86],
+  ["Valid readings with no fault found", 100],
+];
+
+function bars(rows: [string, number][]): HTMLElement {
+  const box = el("div", "bars");
+  for (const [name, share] of rows) {
+    const bar = el("i");
+    bar.style.setProperty("--w", share + "%");
+    box.append(el("span", null, name), bar, el("b", null, share + "%"));
+  }
+  return box;
+}
+
+function crew(): HTMLElement {
+  return el(
+    "div",
+    "crew",
+    ...CREW.map((c) =>
+      el(
+        "div",
+        null,
+        el("p", "file", link(exploreHash(c.well, c.channel, c.date), c.well + ", " + formatDate(c.date, 0)), el("span", null, c.reads), el("span", "verdict", square(c.colour), c.label)),
+        el("p", "wrote", "“" + c.wrote + "”", el("small", null, "The crew, at " + c.at)),
+      ),
+    ),
+    el("p", "gloss", "DHPG is the crew's short name for the downhole pressure gauge."),
+  );
+}
+
+const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElement; text: string[]; more: [string, string] }[] = [
+  {
+    id: "planted",
+    name: "Faults added on purpose",
+    answer: "Five of seven kinds of fault were caught every time.",
+    chart: () => bars(PLANTED),
+    text: [
+      "The faults were added to copies of the data, in stretches where every reading was usable. Fewer than 1 in 7,000 of the other readings in those stretches were flagged by mistake.",
+      "The other two kinds were harder to catch. A sensor that comes back reading too high or too low is left alone if the flow changes at the same time, because that can be a real change. A water volume recorded too high was missed on wells that already produced so much water that the extra didn't stand out.",
+    ],
+    more: ["How the faults were added", "docs/how-it-works.md#planted-faults"],
+  },
+  {
+    id: "review",
+    name: "Review by two AI agents",
+    answer: "The agents confirmed 82% and 67% of the flags, and found no fault in the readings labelled valid.",
+    chart: () => bars(AGENTS),
+    text: [
+      "Each agent was briefed as a petroleum engineer and judged a sample of real readings on its own, without seeing the rules or their results. Flags that leave nothing to judge, such as years of zeros from a failed sensor, were left out.",
+      "A first round showed that some rules were mostly flagging good readings, so those rules were changed. The bars show the second round, on new readings. A rule that flags more readings counts for more in these scores.",
+      "The weakest rule is Held value, which flags a reading that stays the same for days. The agents doubted 41% and 32% of its flags, mostly temperatures at the bottom of the well that hold steady while it flows. Agent B also took more than half of the zero temperatures at the top of the well as normal for a well that isn't flowing. The engineer, whose review is below, checked some of these and sided with Agent A.",
+    ],
+    more: ["The review, its method and its limits", "docs/how-it-works.md#blind-review"],
+  },
+  {
+    id: "crew",
+    name: "The crew's reports",
+    answer: "The reports agree with 96% of the labels they were compared with.",
+    chart: crew,
+    text: [
+      "The crew wrote a daily drilling report whenever a rig worked on one of these wells. The reports were read only after the second round of review. Some of the readings they describe were then used to improve the rules, so the score counts only the others.",
+      "The one label they disagree with is on F-1 C. The crew saw the well flow for a few hours, but the production file has no hours for that day.",
+    ],
+    more: ["The readings and the reports", "docs/how-it-works.md#the-crews-records"],
+  },
+  {
+    id: "engineer",
+    name: "Review by an engineer",
+    answer: "The engineer confirmed 86% of the flags in a small random sample, and found no fault in the readings labelled valid.",
+    chart: () => bars(ENGINEER),
+    text: [
+      "The study's author, an offshore oil and gas engineer, judged readings drawn at random from the second round of review. The engineer saw the same evidence as the agents, and wasn't told which readings were flagged.",
+      "Most of the flags that weren't confirmed come from Held value.",
+    ],
+    more: ["The engineer's check in full", "docs/how-it-works.md#an-engineers-check"],
+  },
+];
+
+let built = false;
+
+export function renderEvidence(section?: string): void {
+  const main = $("view-evidence");
+  if (!built) {
+    main.append(
+      el(
+        "header",
+        "doc-h",
+        el("h1", null, "Checking the results"),
+        el("p", null, ...lines("The rules were written by studying this data, so the data alone can't show that they are right. Four checks compare their results with answers from other sources.")),
+      ),
+    );
+    for (const t of TESTS) {
+      const words = el("div", null, el("h2", null, t.name), el("p", "answer", t.answer), ...t.text.map((x) => el("p", "text", x)));
+      words.append(link(REPO + "/blob/main/" + t.more[1], t.more[0], "see under"));
+      const sec = el("section", "test", words, t.chart());
+      sec.id = "ev-" + t.id;
+      main.append(sec);
+    }
+    built = true;
+  }
+  const target = section ? document.getElementById("ev-" + section) : null;
+  if (target) requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+}

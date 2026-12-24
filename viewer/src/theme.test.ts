@@ -5,14 +5,14 @@ import css from "./style.css?raw";
 
 // ---- The theme a visitor opens in ----
 
-// The script in the page's head, run as the browser runs it, against a stand-in for storage and the page.
+// The script in the page's head, run as the browser runs it, against stand-ins for storage, the address and the page.
 const head = page.slice(0, page.indexOf("</head>"));
 const scripts = [...head.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const opening = page.match(/<html[^>]*data-theme="(\w+)"/)?.[1];
 
 function opensIn(storage: { getItem(key: string): string | null }): string | undefined {
   const documentElement = { dataset: { theme: opening } as Record<string, string | undefined> };
-  new Function("localStorage", "document", scripts[0])(storage, { documentElement });
+  new Function("localStorage", "location", "document", scripts[0])(storage, { hash: "" }, { documentElement });
   return documentElement.dataset.theme;
 }
 const saved = (items: Record<string, string>) => ({ getItem: (key: string) => items[key] ?? null });
@@ -47,12 +47,11 @@ describe("the theme a visitor opens in", () => {
     expect(cases.filter(([, , storage]) => opensIn(storage) === "light")).toHaveLength(1);
   });
 
-  it("has a switch in the side rail and one in the phone's top bar, each offering light at first", () => {
+  it("has one switch, in the bar at the top, which offers light at first", () => {
     const buttons = [...page.matchAll(/<button[^>]*\btheme-switch\b[^>]*>/g)].map((m) => m[0]);
-    expect(buttons).toHaveLength(2);
-    expect(buttons.filter((b) => b.includes('aria-label="Switch to the light theme"'))).toHaveLength(2);
-    expect(page.match(/<nav class="rail"[\s\S]*?<\/nav>/)?.[0]).toMatch(/\btheme-switch\b/);
-    expect(page.match(/<div class="end-p">[\s\S]*?<\/div>/)?.[0]).toMatch(/\btheme-switch\b/);
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toContain(`aria-label="${themeSwitch("dark").label}"`);
+    expect(page.match(/<header class="bar">[\s\S]*?<\/header>/)?.[0]).toContain(buttons[0]);
   });
 
   it("can be switched each way, and the switch names the theme it leads to", () => {
@@ -70,11 +69,11 @@ function tokens(selector: string): Map<string, string> {
   const body = css.slice(at + selector.length + 2, css.indexOf("}", at));
   return new Map([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
 }
-const dark = tokens(":root");
+const dark = tokens(':root[data-theme="dark"]');
 const light = tokens(':root[data-theme="light"]');
 const THEMES: [string, Map<string, string>][] = [
   ["dark", dark],
-  ["light", new Map([...dark, ...light])],
+  ["light", light],
 ];
 
 const linear = (hex: string) =>
@@ -114,32 +113,31 @@ const apart = (a: string, b: string, vision: string) => {
 };
 
 describe("the colours of each theme", () => {
-  it("are all set again by the light theme, apart from type and corner size", () => {
-    expect(dark.size).toBe(27);
-    expect([...light.keys()].sort()).toEqual([...dark.keys()].filter((k) => !["sans", "mono", "r"].includes(k)).sort());
+  it("are all set by both themes", () => {
+    expect(dark.size).toBe(18);
+    expect([...light.keys()].sort()).toEqual([...dark.keys()].sort());
   });
 
-  it("give text at least 4.5:1 against the page and the panels, in each theme", () => {
-    const checked = THEMES.flatMap(([theme, t]) =>
-      ["ink", "ink-2", "ink-3"].flatMap((ink) =>
-        ["bg", "panel"].map((surface) => [`${theme} ${ink} on ${surface}`, contrast(t.get(ink)!, t.get(surface)!)] as const),
-      ),
-    );
-    expect(checked).toHaveLength(12);
+  it("give text at least 4.5:1 on every ground it is written on", () => {
+    const pairs = [["ink", "ink-2", "ink-3"].flatMap((ink) => ["bg", "panel", "raise"].map((ground) => [ink, ground])), [["on-cta", "cta"]]].flat();
+    const checked = THEMES.flatMap(([theme, t]) => pairs.map(([ink, ground]) => [`${theme} ${ink} on ${ground}`, contrast(t.get(ink)!, t.get(ground)!)] as const));
+    expect(checked).toHaveLength(20);
     expect(checked.filter(([, ratio]) => ratio < 4.5)).toEqual([]);
   });
 
-  it("give each trust colour that flags a reading at least 3:1 against the panel it is drawn on", () => {
+  it("give each mark at least 3:1 on the ground it is drawn on", () => {
     const checked = THEMES.flatMap(([theme, t]) =>
-      ["t-allocated", "t-suspect", "t-failed"].map((k) => [`${theme} ${k}`, contrast(t.get(k)!, t.get("panel")!)] as const),
+      ["line", "t-valid", "t-allocated", "t-suspect", "t-failed", "t-change"].flatMap((mark) =>
+        ["bg", "panel"].map((ground) => [`${theme} ${mark} on ${ground}`, contrast(t.get(mark)!, t.get(ground)!)] as const),
+      ),
     );
-    expect(checked).toHaveLength(6);
+    expect(checked).toHaveLength(24);
     expect(checked.filter(([, ratio]) => ratio < 3)).toEqual([]);
   });
 
-  it("keep every pair of trust colours apart, for colour-blind readers too", () => {
-    const trust = ["t-valid", "t-allocated", "t-suspect", "t-failed"];
-    const pairs = trust.flatMap((a, i) => trust.slice(i + 1).map((b) => [a, b]));
+  it("keep a fault, a real change and a reading that passed apart, for colour-blind readers too", () => {
+    const marks = ["t-valid", "t-suspect", "t-failed", "t-change"];
+    const pairs = marks.flatMap((a, i) => marks.slice(i + 1).map((b) => [a, b]));
     const checked = THEMES.flatMap(([theme, t]) =>
       pairs.flatMap(([a, b]) =>
         ["normal", "protanopia", "deuteranopia"].map((vision) => {
