@@ -584,7 +584,71 @@ The planting has two limits. It works out the pressure drop across the choke in 
 
 ### The alarms against the crew's records
 
-> Placeholder: how the alarms compare with what the crew recorded, and with changes marked by eye.
+`python -m surveillance.change_scoring` sets the 19 alarms against four things: what the crew did to the wells, when the wells were shut in, when the choke was moved, and which changes two AI agents marked by eye.
+
+The settings were fixed, and committed to this repository, before the scoring. They came out of an earlier trial on the same jobs, so the scores show the check at its best.
+
+A window counts as comparing across an event when more than half of its 14 earlier days come before the event and more than half of its 7 later days come after it. An event has an alarm when one of those windows raised one. "By chance" is how many alarms the same number of events would meet if they were placed at random in the same wells' records.
+
+**The crew's jobs.** Between the producers' first and last days of flow, the rig worked on them ten times. Eight of the jobs opened or closed part of the reservoir, by perforating a new zone, setting a plug, or setting a straddle, a length of pipe that seals off the zone behind it. The other two only ran logging tools. [review/well_jobs.csv](../review/well_jobs.csv) quotes the crew's words for each. One can't be judged: F-12's gauge had failed before its job of November 2014. The table gives the largest change across each job, measured against the well's usual change.
+
+| Well | Job | Change in the index | Times the usual change | Alarm | Confirmed |
+|---|---|---|---|---|---|
+| F-15 D | Perforated, August 2015 | +459% | 12.4 | Yes | Yes |
+| F-14 | Plug set, January 2012 | −62% | 11.1 | Yes | Yes |
+| F-1 C | Perforated, December 2014 | +280% | 4.6 | Yes | Yes |
+| F-11 | Perforated, then closed off with straddles, April 2016 | +38% | 3.3 | Yes | No |
+| F-11 | Perforated, November 2015 | +48% | 2.2 | Yes | Yes |
+| F-12 | Plug set, September 2010 | −30% | 1.6 | No | |
+| F-14 | Plug set, September 2010 | −15% | 0.5 | No | |
+| F-14 | Logging only, March 2009 | −64% | 2.3 | No: small drawdown | |
+| F-12 | Logging only, March 2009 | −46% | 1.8 | No | |
+
+- **Jobs that opened or closed a zone:** 5 of 7 had an alarm, and 4 of those were confirmed. By chance it would be about 0.5.
+- **The two missed** are the plugs of September 2010. They moved the index by less than twice the well's usual change.
+- **The logging jobs** raised no alarm, which is weak evidence. The index was unreliable in early 2009, and one of the 19 alarms falls on F-14 ten days after its logging ended. With jobs matched by the calendar, up to 25 days after the well is back on stream, the same five jobs are found and that alarm counts against the logging job.
+
+**F-11 in April 2016 is a job with no lasting change to find.** The crew perforated two zones on 17 April. The well then gave more water and less oil: 3,001 and 303 Sm³ on 19 April, the one full day the zones were open, against 2,245 and 555 on the 15th. On 22 and 23 April the crew set straddles across both. Six of the seven later days in the alarm's strongest window came after that, while the downhole pressure was still falling after the shut-in, from 272 bar on 24 April to 252 on the 30th. A week later the index was only about 10% up, so the alarm wasn't confirmed. Our reading is that the crew closed the new zones because of the water, and that the well settling raised the alarm.
+
+**Ordinary shut-ins.** On 47 occasions a well was shut in for one or more whole days, with no job near it, and came back. The check should stay quiet on these. It raised an alarm on 7, where chance gives about 3.6. One of the 7 is F-15 D's alarm for its new perforations, which was still running when the well was shut in again two weeks later. Of the other 6, four are on F-15 D and F-1 C, and all four are rises that weren't confirmed. Our reading is that a well gives more for a few days after a rest, while the pressure around it is still high.
+
+**Choke moves.** On 23 occasions the choke opening differed by more than a quarter between the two sides of a window, with no shut-in or job between them. The check raised an alarm on 3. Two of those are changes that both agents marked, described below.
+
+**Changes marked by eye.** Two AI agents, Agent A and Agent B, each went through the whole record of the five producers with a downhole gauge and listed every change they saw in the wells themselves. Each ran on a different large language model and was briefed as a petroleum engineer. The well names were replaced by letters and the dates by day numbers, different for each agent. [The brief](../review/changes_brief.md) gave no alarms, no jobs and no method. Agent A marked 16 changes and Agent B marked 10. The lists are in `review/changes_agent_a.csv` and `review/changes_agent_b.csv`, with the wells and dates put back. The agents' own words are left as written, so they use the letters and day numbers:
+
+| | F-14 | F-15 D | F-11 | F-1 C | F-12 | Day 0 |
+|---|---|---|---|---|---|---|
+| Agent A | A | B | C | D | E | 28 September 2007 |
+| Agent B | P | R | S | Q | T | 1 April 2004 |
+
+A mark has an alarm when it starts between 14 days before the alarm's first day and 7 days after its last.
+
+- **Every sudden change an agent was sure of or thought likely has an alarm,** wherever the check could judge: 6 of 6 for Agent A and 4 of 4 for Agent B. By chance it would be 1.1 and 0.7. F-11 in March 2015 is left out of these counts, because both agents had seen it mentioned before they began.
+- **The agents missed the same two plugs** of September 2010 as the check did.
+- **They split on F-1 C in December 2014.** Agent A thought new flow likely, and Agent B put the better flow down to the long shut-in. The crew's reports settle it. On 30 November they opened the choke fully, the wellhead pressure dropped from 83 to 4 bar, and the well stopped flowing. After the new perforations it flowed at about 75 bar.
+
+**What the 19 alarms are:**
+
+| What was happening | Alarms | Confirmed a week later |
+|---|---|---|
+| A crew's job | 5 | 4 |
+| No job, and both agents marked a change | 2 | 2 |
+| A well back from an ordinary shut-in | 6 | 1 |
+| A choke move | 1 | 1 |
+| None of these | 5 | 3 |
+
+The two that both agents marked have no drilling report:
+
+- **F-11 in March 2015.** Its index went from 19 to 33 in two days, with the choke nearly still.
+- **F-14 in October 2012.** It gave about the same 4,000 Sm³ a day with its choke at 47% as it had at 100%, and the downhole pressure rose from 219 to 240 bar.
+
+In both, several instruments moved together. Our reading is that the wells really changed, and the cause is unknown.
+
+The last three rows of the table hold 12 alarms with nothing known behind them, about 0.7 a year for each well. No report covers them and neither agent marked them, so our reading is that most are false. Five were confirmed, about 0.3 a year. Two of those five may share one cause: the index fell on F-14 and F-11 at the same time, after both wells were interrupted on 8 and 9 May 2014. Waiting a week for the confirmation takes away more than half of these 12, and none of the changes that are known to have lasted.
+
+**Without the first aim.** The same check was run on the file as it stands, with no reading screened out. It raises 19 alarms there too, and finds the same five jobs. Two of the 19 are gauges failing. F-14's read zero from 15 to 22 February 2010, which looks like a 92% fall in the index. F-12's failed for good in October 2010, which looks like an 85% fall, and the second week confirms it because the gauge goes on reading zero. The check can't tell a failed gauge from a changed well, so the faults have to be found first.
+
+These scores rest on few events: 7 jobs on five wells. The check raised no alarm at all on F-12, where it takes a fall of nearly half.
 
 ### Slow changes
 

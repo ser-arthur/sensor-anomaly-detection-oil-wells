@@ -6,5 +6,6 @@ one table with a row per well, day and reading.
 
 `productivity` works from the readings that can be trusted: how much liquid each
 producer gives for the pressure driving it, day by day. `changes` looks for
-sudden changes in it.
+sudden changes in it, and `change_scoring` sets its alarms against what the
+crew recorded.
 """

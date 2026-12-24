@@ -1,0 +1,22 @@
+id,job,well,work,date,time,report,excerpt
+J01,F-14 March 2009,F-14,logged,2009-03-09,12:45,15_9_F_14_2009_03_10.xml,Made upwards logging pass from 3395 m to 2950 m MD at 10 m/min.
+J02,F-14 March 2009,F-14,logged,2009-03-11,07:45,15_9_F_14_2009_03_12.xml,Made upwards logging pass from 3395 m to 2950 m MD at 10 m/min.
+J03,F-12 March 2009,F-12,logged,2009-03-15,11:30,15_9_F_12_2009_03_16.xml,Logged PLT down/up and performed shut-in calibration passes from 3030 m to 3255 m MD.
+J04,F-12 March 2009,F-12,logged,2009-03-16,09:45,15_9_F_12_2009_03_17.xml,Logged PLT down/up and performed medium rate passes from 3030 m to 3255 m MD.
+J05,F-14 September 2010,F-14,plug set,2010-09-19,15:00,15_9_F_14_2010_09_20.xml,"Set EVO plug with pkg. element at 3274,8 m and top plug at 3274,25 m."
+J06,F-12 September 2010,F-12,plug set,2010-09-23,02:00,15_9_F_12_2010_09_24.xml,"Installed plug with mid element at 3210 m and top plug at 3209,3 m."
+J07,F-14 January 2012,F-14,plug set,2012-01-30,03:10,15_9_F_14_2012_01_31.xml,"Set EV0 plug and lost 500 lbs. Mid element set at 3040 m and top plug at 3039,22 m."
+J08,F-12 November 2014,F-12,plug set,2014-11-26,07:45,15_9_F_12_2014_11_27.xml,Set plug with mid packer element at 3150 m.
+J09,F-12 November 2014,F-12,perforated,2014-11-26,21:05,15_9_F_12_2014_11_27.xml,Activated perforation guns. Observed current increase and drop in tension of 200 lbs.
+J10,F-1 C December 2014,F-1 C,perforated,2014-12-03,07:30,15_9_F_1_C_2014_12_04.xml,"Perforated interval 3733 - 3742,6 m."
+J11,F-1 C December 2014,F-1 C,perforated,2014-12-04,05:00,15_9_F_1_C_2014_12_05.xml,"Perforated interval 3715 - 3724,6 m."
+J12,F-15 D August 2015,F-15 D,perforated,2015-08-12,09:10,15_9_F_15_D_2015_08_13.xml,Perforated well in interval 3748 m to 3766 m.
+J13,F-15 D August 2015,F-15 D,perforated,2015-08-13,05:05,15_9_F_15_D_2015_08_14.xml,Perforated well in interval 3540 m to 3552 m.
+J14,F-15 D August 2015,F-15 D,perforated,2015-08-14,03:15,15_9_F_15_D_2015_08_15.xml,Perforated interval 3508 m - 3518 m.
+J15,F-15 D August 2015,F-15 D,perforated,2015-08-14,18:35,15_9_F_15_D_2015_08_15.xml,Perforated well in interval 3483 m to 3491 m.
+J16,F-11 November 2015,F-11,perforated,2015-11-01,00:00,15_9_F_11_B_2015_11_02.xml,Perforated interval 3960 - 3969 m.
+J17,F-11 November 2015,F-11,perforated,2015-11-02,01:30,15_9_F_11_B_2015_11_03.xml,Perforated interval 3910 - 3919 m.
+J18,F-11 April 2016,F-11,perforated,2016-04-17,12:00,15_9_F_11_B_2016_04_18.xml,Perforated interval 3675 - 3684 mMD and lost 250 lbs on tension.
+J19,F-11 April 2016,F-11,perforated,2016-04-17,13:10,15_9_F_11_B_2016_04_18.xml,Perforated interval 3475 - 3481 mMD and lost 400 lbs on tension.
+J20,F-11 April 2016,F-11,straddle set,2016-04-22,14:30,15_9_F_11_B_2016_04_23.xml,Set straddle across interval 3674.4 - 3685.0 mMD.
+J21,F-11 April 2016,F-11,straddle set,2016-04-23,05:05,15_9_F_11_B_2016_04_24.xml,Set straddle across interval 3473.0 - 3483.5 mMD.
