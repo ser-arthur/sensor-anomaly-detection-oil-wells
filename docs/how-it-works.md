@@ -489,4 +489,53 @@ The layer is off by default for two reasons. With it on, the reports become an i
 
 ## 10. Detecting changes in well behaviour
 
-> Placeholder for the second aim: what counts as a change in behaviour, how it is detected in the readings labelled `valid`, and the results.
+A reading moves for one of two reasons. Someone runs the well differently, such as by opening the choke, or the well itself changes, such as when water reaches it. The second aim looks for changes in the well itself.
+
+### The productivity index
+
+The productivity index is the liquid a well gives for each bar of drawdown. Drawdown is the reservoir pressure minus the downhole pressure while the well flows, and it is what drives the liquid into the well. When the choke is opened, the liquid goes up and the downhole pressure comes down, so the index stays about the same. When the well itself changes, such as when a new zone is perforated, the index moves.
+
+It is worked out for every day a producer flowed for the whole day, from readings labelled `valid`:
+
+- **Liquid rate:** oil and water per 24 hours on stream.
+- **Reservoir pressure:** no instrument measures it. In a closed well the downhole pressure climbs towards it, so it is taken as the highest downhole pressure read in the past 365 days while the well was shut in or not yet started. Days when fluid was being pumped in, which R6 notes, are left out.
+- **Drawdown:** when it is under 5 bar, the index is left blank. An error of a few bar in the reservoir pressure would then double the index or turn it negative.
+
+The readings from before a well started need a check of their own: until a well is perforated, its gauge reads only the fluid standing in it. The crew's reports settle it. On F-14, F-1 C and F-15 D, the highest of these readings came after the crew had perforated the well. On F-14 the crew also read the gauge themselves after the last perforating run, on 9 July 2008: 267 bar, where the file has 266.4 for that day.
+
+`python -m surveillance.productivity` writes the table to `output/productivity.parquet`. It has 7,140 full flowing days, and 5,179 of them have an index:
+
+| Well | Full flowing days | With an index | No valid downhole pressure | Blank for another reason |
+|---|---|---|---|---|
+| F-12 | 2,511 | 735 | 1,724 | 52 |
+| F-14 | 2,403 | 2,350 | 30 | 23 |
+| F-11 | 1,021 | 1,010 | 5 | 6 |
+| F-15 D | 697 | 695 | 2 | 0 |
+| F-1 C | 391 | 389 | 2 | 0 |
+| F-5 | 117 | 0 | 117 | 0 |
+
+F-12's gauge failed in October 2010, and F-5 has none. The last column adds up to 81 days: 47 with no reading of the closed well in the past 365 days, 29 with a drawdown under 5 bar, and 5 whose oil or water is flagged.
+
+### What moves the index
+
+**The choke moves it little.** On 79 days with an index, the choke opening changed by more than a quarter from the day before. The liquid rate changed by 24% at the median, and the index by 8%.
+
+**A change in the well can move it a lot.** The drilling reports say when the crew worked on a well. Here is the index around three of their jobs, as the median of the 14 days with an index on each side:
+
+| Well | Job | Index before | Index after |
+|---|---|---|---|
+| F-15 D | New perforations, August 2015 | 1.3 | 6.3 |
+| F-14 | Plug set, January 2012 | 98.0 | 37.8 |
+| F-14 | Plug set, September 2010 | 108.5 | 94.2 |
+
+The index is in Sm³ a day for each bar. The two plugs on F-14 show that the same kind of job can move it by more than half or by little more than a tenth.
+
+### Limits of the index
+
+- The reservoir pressure is only as recent as the last time the well was closed. On 29 days in February and March 2009, F-12 and F-14 flowed with a downhole pressure within 5 bar of it, and on 13 of those the downhole pressure was the higher of the two. A well can't flow that way, so our reading is that the pressure in the reservoir had risen since the wells were last closed.
+- One high reading sets the reservoir pressure for a year.
+- Each well's oil and water are shared out from the field's total, so a change in how they are shared can look like a change in the index.
+
+### Finding the changes
+
+> Placeholder: how a change is picked out from the index, and the results.

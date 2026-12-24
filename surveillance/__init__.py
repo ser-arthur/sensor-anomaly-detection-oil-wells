@@ -3,4 +3,7 @@
 `data` reads the file, `context` says what each well was doing each day, the
 modules in `rules` test the readings, and `trust` puts the results together in
 one table with a row per well, day and reading.
+
+`productivity` works from the readings that can be trusted: how much liquid each
+producer gives for the pressure driving it, day by day.
 """
