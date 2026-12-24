@@ -536,6 +536,56 @@ The index is in Sm³ a day for each bar. The two plugs on F-14 show that the sam
 - One high reading sets the reservoir pressure for a year.
 - Each well's oil and water are shared out from the field's total, so a change in how they are shared can look like a change in the index.
 
-### Finding the changes
+### Finding sudden changes
 
-> Placeholder: how a change is picked out from the index, and the results.
+A new zone or a plug shows in the index within days. The check for such changes takes each well's days with an index, one window at a time: 7 days against the 14 before them.
+
+1. **Measure the change.** The change is between the median index of the 14 days and of the 7. Both are worked out with one reservoir pressure, the highest in the 7 days, so a new reading of the closed well can't pass for a change.
+2. **Compare it with what the well usually shows.** The well's usual change is the size that nine in ten of its last 365 changes stayed under, and it is never taken as less than 3%. More than twice the usual change raises an alarm. A window needs at least 50 earlier ones to be judged.
+3. **Ask whether the instruments agree.** Volumes are shared out from the field's total, so a jump in the booked liquid can come from the bookkeeping. The flow can also be worked out from the choke's opening and the pressure drop across it, with no booked volume. With that flow in place of the booked liquid, the index has to move the same way by at least half as much, or the alarm is stopped. When the choke opening itself moved by more than a quarter, this can't tell, and the alarm stands.
+4. **Leave out small drawdowns.** With a drawdown under 10 bar on either side, a small error in the reservoir pressure swings the index, so the window raises no alarm.
+5. **Look again a week later.** The alarm is confirmed if the next 7 days show the same change against the same 14 days.
+
+Windows that share a day count as one alarm. Only step 5 uses readings from after the window.
+
+F-14 in September 2013 shows why step 3 is there. Its booked liquid rose by 18%, from 3,950 to 4,645 Sm³ a day. The choke stayed fully open, and neither the downhole pressure nor the drop across the choke moved by even half a bar. The index rose with the booked liquid, by more than twice the well's usual change, and the flow through the choke hadn't changed, so the alarm was stopped. Our reading is that the booking changed and the well didn't.
+
+`python -m surveillance.changes` runs the check. It judges 4,799 of the 5,079 windows, which cover nearly 17 years of the five wells' records added together. It raises 19 alarms, a little over one a year for each well, and 11 of them are confirmed.
+
+### Planted changes
+
+To see how large a change has to be before the check finds it, changes of known size were planted in a copy of the data, at 93 places where the check had raised no alarm. At each place the index was multiplied by the same factor for 14 days, and every linked reading was moved to match: with the choke left alone, a lower index means less flow, a smaller drop across the choke, and lower pressures at the wellhead and downhole. The rules and the check then ran on the copy.
+
+| Change in the index | Caught, of 93 | Share |
+|---|---|---|
+| Falls by 50% | 74 | 80% |
+| Falls by 40% | 57 | 61% |
+| Falls by 30% | 41 | 44% |
+| Falls by 20% | 24 | 26% |
+| Rises by 25% | 26 | 28% |
+| Rises by 50% | 45 | 48% |
+| Doubles | 68 | 73% |
+
+The check finds most changes that halve or double the index, and about half of those that take a third off it or add a half. How small a change it can find depends on how steady the well is, since an alarm takes twice the well's usual change. This is the change an alarm needs, at the median over each well's record:
+
+| Well | Fall | Rise |
+|---|---|---|
+| F-11 | 19% | 24% |
+| F-14 | 20% | 24% |
+| F-15 D | 32% | 47% |
+| F-12 | 47% | 90% |
+| F-1 C | 49% | 97% |
+
+**Changes in the booking alone.** At the same 93 places, only the booked volumes were changed, with no instrument moving. A cut of 30% took 42 of them past the alarm level, and step 3 stopped 37 of those. A rise of 50% took 45 past it, and step 3 stopped 39. That leaves 11. On 9 of them the choke opening had moved by more than a quarter as well, where step 3 can't tell. On the other 2, the flow through the choke happened to be moving the same way.
+
+The rules took fewer than 1 in 100 of the planted readings for faults, so a real change of this kind goes through to the check.
+
+The planting has two limits. It works out the pressure drop across the choke in the same way as step 3 does, so changes in the well can't test that step; only the booking changes do. And a planted change starts overnight and is the same size every day, which is cleaner than a real one.
+
+### The alarms against the crew's records
+
+> Placeholder: how the alarms compare with what the crew recorded, and with changes marked by eye.
+
+### Slow changes
+
+> Placeholder: how water building up over months is found.
