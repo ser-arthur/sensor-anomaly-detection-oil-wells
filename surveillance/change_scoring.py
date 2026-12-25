@@ -80,12 +80,12 @@ def read_marks(agent: str) -> pd.DataFrame:
 
 
 class Record:
-    """One table's days with an index and its windows, numbered in order on each well."""
+    """The days one method looks at and its windows, numbered in order on each well. By default, the check's own."""
 
-    def __init__(self, table: pd.DataFrame):
+    def __init__(self, table: pd.DataFrame, days: pd.DataFrame | None = None, windows: pd.DataFrame | None = None):
         self.table = table
-        self.windows = changes.windows(table)
-        days = changes.days_with_index(table)
+        self.windows = changes.windows(table) if windows is None else windows
+        days = changes.days_with_index(table) if days is None else days
         self.days = {well: rows["date"].to_numpy() for well, rows in days.groupby("well", sort=False)}
         self.by_well = dict(list(self.windows.groupby("well", sort=False)))
         self.alarms = changes.alarms(self.windows)
@@ -150,11 +150,10 @@ def choke_moves(record: Record, events: pd.DataFrame) -> list[pd.DataFrame]:
     """The runs of judged windows with the choke moved by more than a quarter and none of `events` between the sides."""
     windows = record.windows
     ratio = windows["choke_ratio"]
-    moved = windows[((ratio > CHOKE_MOVED) | (ratio < 1 / CHOKE_MOVED)) & windows["score"].notna()]
-    place = windows.groupby("well").cumcount()[moved.index]
-    apart = place.groupby(moved["well"]).diff().fillna(np.inf) >= DAYS_BEFORE + DAYS_AFTER
+    moved = ((ratio > CHOKE_MOVED) | (ratio < 1 / CHOKE_MOVED)) & windows["score"].notna()
     taken = pd.concat([record.across(e.well, e.first, e.last) for e in events.itertuples()]).index
-    return [run for _, run in moved.groupby(apart.cumsum()) if not run.index.isin(taken).any()]
+    runs = windows[moved].groupby(changes.runs(windows, moved))
+    return [run for _, run in runs if not run.index.isin(taken).any()]
 
 
 def judge(record: Record, events: pd.DataFrame) -> pd.DataFrame:

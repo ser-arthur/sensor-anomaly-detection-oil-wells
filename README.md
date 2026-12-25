@@ -172,6 +172,7 @@ pytest
 | `python -m surveillance.changes` | Checks each producer's productivity index for sudden changes, and writes every window it judged and every alarm to `output/` |
 | `python -m surveillance.planted_changes` | Plants changes of known size in quiet weeks of the data and counts how many the check finds, writing the results to `output/`. It takes about a minute |
 | `python -m surveillance.change_scoring` | Sets the alarms against the crew's jobs, ordinary shut-ins and choke moves, and the changes two AI agents marked by eye, writing the scores to `output/` |
+| `python -m surveillance.change_models` | Compares the check with a fitted line and boosted decision trees trained on each well's past, writing the scores to `output/`. It takes a minute or two |
 | `python -m surveillance.viewer` | Writes the viewer's data to `viewer/public/data/`: a field file, and one file for each well. `python -m surveillance.viewer page` writes the earlier single-file viewer to `output/viewer/index.html` |
 
 The viewer is a TypeScript app in `viewer/`, built with Vite. Pick a well to see the faults and the real changes in its record, and click any reading to see its label and the reasons for it. With Node 22 or later, after `python -m surveillance.viewer`:

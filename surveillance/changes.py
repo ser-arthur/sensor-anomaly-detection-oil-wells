@@ -105,10 +105,10 @@ def measure(before: dict[str, np.ndarray], after: dict[str, np.ndarray]) -> pd.D
     )
 
 
-def noise(size: pd.Series) -> pd.Series:
+def noise(size: pd.Series, floor: float = NOISE_FLOOR) -> pd.Series:
     """What the well usually shows on each window, from the windows that ended before it began."""
     past = size.abs().shift(DAYS_AFTER).rolling(NOISE_WINDOWS, min_periods=MIN_PAST)
-    return past.quantile(NOISE_SHARE).clip(lower=NOISE_FLOOR)
+    return past.quantile(NOISE_SHARE).clip(lower=floor)
 
 
 def stopped(windows: pd.DataFrame) -> pd.Series:
@@ -120,8 +120,8 @@ def stopped(windows: pd.DataFrame) -> pd.Series:
     return pd.Series(np.select([shallow, can_tell & ~agrees], STOPPED, default=""), index=windows.index)
 
 
-def well_windows(days: pd.DataFrame) -> pd.DataFrame:
-    """Every window of one well, in order of date."""
+def window_sizes(days: pd.DataFrame) -> pd.DataFrame:
+    """Every window of one well, in order of date, with how far it moved and how far the week after it did."""
     count = len(days) - DAYS_BEFORE - DAYS_AFTER + 1
     if count < 1:
         return pd.DataFrame()
@@ -133,10 +133,6 @@ def well_windows(days: pd.DataFrame) -> pd.DataFrame:
     out.insert(0, "well", days["well"].iloc[0])
     out.insert(1, "start", dates[DAYS_BEFORE : DAYS_BEFORE + count])
     out.insert(2, "end", dates[DAYS_BEFORE + DAYS_AFTER - 1 :])
-    out["noise"] = noise(out["size"])
-    out["score"] = out["size"].abs() / out["noise"]
-    out["stopped"] = stopped(out)
-    out["alarm"] = (out["score"] > ALARM_SCORE) & (out["stopped"] == "")
 
     # The week after, against the same days before.
     following = max(count - DAYS_AFTER, 0)
@@ -144,6 +140,18 @@ def well_windows(days: pd.DataFrame) -> pd.DataFrame:
     second = {c: v[:, DAYS_AFTER:] for c, v in fortnight.items()}
     second["reservoir_pressure"] = fortnight["reservoir_pressure"]
     out["next_size"] = measure({c: v[:following] for c, v in before.items()}, second)["size"].reindex(out.index)
+    return out
+
+
+def well_windows(days: pd.DataFrame) -> pd.DataFrame:
+    """Every window of one well, judged."""
+    out = window_sizes(days)
+    if out.empty:
+        return out
+    out["noise"] = noise(out["size"])
+    out["score"] = out["size"].abs() / out["noise"]
+    out["stopped"] = stopped(out)
+    out["alarm"] = (out["score"] > ALARM_SCORE) & (out["stopped"] == "")
     same = np.sign(out["next_size"]) == np.sign(out["size"])
     out["confirmed"] = out["alarm"] & same & (out["next_size"].abs() / out["noise"] > ALARM_SCORE)
     return out
@@ -155,13 +163,17 @@ def windows(table: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([well_windows(rows) for _, rows in days.groupby("well", sort=False)], ignore_index=True)
 
 
+def runs(found: pd.DataFrame, chosen: pd.Series) -> pd.Series:
+    """A number for each chosen window, the same for those on one well that share a day with the one before."""
+    position = found.groupby("well").cumcount()[chosen]
+    apart = position.groupby(found.loc[chosen, "well"]).diff().fillna(np.inf) >= DAYS_BEFORE + DAYS_AFTER
+    return apart.cumsum()
+
+
 def alarms(found: pd.DataFrame) -> pd.DataFrame:
     """One row per alarm: when the change began and was raised, its largest size, and whether it was confirmed."""
-    position = found.groupby("well").cumcount()[found["alarm"]]
-    raised = found[found["alarm"]]
-    apart = position.groupby(raised["well"]).diff().fillna(np.inf) >= DAYS_BEFORE + DAYS_AFTER
     rows = []
-    for _, part in raised.groupby(apart.cumsum()):
+    for _, part in found[found["alarm"]].groupby(runs(found, found["alarm"])):
         top = part.loc[part["score"].idxmax()]
         rows.append(
             {

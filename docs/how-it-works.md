@@ -650,6 +650,45 @@ The last three rows of the table hold 12 alarms with nothing known behind them, 
 
 These scores rest on few events: 7 jobs on five wells. The check raised no alarm at all on F-12, where it takes a fall of nearly half.
 
+### The check against trained models
+
+The check is a simple comparison with the two weeks before. A model trained on the well's own past could do more: it could learn how the readings follow the way the well is run, and take that part out before the comparison. `python -m surveillance.change_models` sets four such models beside the check.
+
+- **What they predict.** Two predict the productivity index, from the choke opening, the pressure beyond the choke, the days since the well was last shut in, and the water cut. Two predict the downhole pressure, from the choke opening, the oil, gas and water, and the wellhead pressure.
+- **How they predict it.** One of each pair is a fitted line (ridge regression). The other is boosted decision trees, a common choice in machine learning for tables like this one.
+- **How they are trained.** Each well has its own model, trained on its last 365 days with every reading, and trained again every week. A model has never seen the days it is used on, or any after them.
+
+Each method then works as the check does, on what its model leaves unexplained: 7 days against the 14 before, compared with the well's usual change.
+
+A method that raises more alarms finds more changes, so each one was held to the same number of alarms away from the crew's jobs: up to 15, which is what the check raises here. All five judge the same 4,482 windows. The check's step 3, which asks the instruments to agree, is left out for all of them, so each method stands alone. The models' settings were fixed before the scoring.
+
+| | The check | Line, index | Trees, index | Line, downhole pressure | Trees, downhole pressure |
+|---|---|---|---|---|---|
+| Crew's jobs with an alarm, of 7 | 5 | 4 | 4 | 3 | 4 |
+| Of those, confirmed | 4 | 4 | 3 | 3 | 3 |
+| Ordinary shut-ins with an alarm, of 45 | 8 | 8 | 8 | 10 | 5 |
+| Choke moves with an alarm, of 22 | 3 | 2 | 2 | 5 | 6 |
+| The two agents' marks with an alarm, of 10 | 10 | 7 | 9 | 6 | 7 |
+| Planted: index halved, of 78 | 61 | 38 | 43 | 38 | 18 |
+| Planted: index down 30%, of 78 | 39 | 18 | 23 | 10 | 11 |
+| Planted: index up 50%, of 78 | 40 | 25 | 24 | 26 | 12 |
+| Planted: index doubled, of 78 | 59 | 45 | 46 | 47 | 29 |
+
+None of the four does better than the check. The crew's jobs alone can't show it: 5 against 4 is a single job, and the line on the index finds the same four that the check confirmed. The planted changes separate the methods clearly: the check catches 78% of the halved indexes, and the best model 55%.
+
+Our reading of why:
+
+- **A model adds its own error.** The wells keep changing, so the past a model learns from is never quite the well of today. With a model, a well's usual change in the index is 31 or 32% at the median, against 20% for the check. A real change has to be larger to stand out.
+- **The downhole pressure follows the flow.** When the index falls with the choke left alone, the flow, the wellhead pressure and the downhole pressure all move together. A model that is given the flow and the wellhead pressure still predicts the downhole pressure well, and sees little wrong.
+
+The index already takes out most of what the choke does, so there is little left for a model to learn. The check keeps the simple comparison.
+
+The comparison has two limits. The models were not tuned, so a better one may exist. And the planted changes multiply the index and leave the mix of oil, gas and water alone, which suits the methods that look at the index. A real job often changes the mix as well.
+
+One result shows why both limits matter. After the scoring we tried many other settings for the models. One of them, a line that predicts the downhole pressure from the choke opening and the wellhead pressure alone, raised an alarm at all 7 of the crew's jobs, 5 of them confirmed, with the same 15 alarms elsewhere. It includes the two plugs of September 2010, which the check misses. The same line caught only 15 of 84 halved indexes, where the check caught 67.
+
+Our reading is that this line sees something else. The gap between the downhole and the wellhead pressure comes mostly from the weight of the fluid in the well, and that weight moves when a job changes how much water or gas comes in. It could be a useful second witness. It was picked out after the scores were seen, so part of its success may be luck, and the check doesn't use it.
+
 ### Slow changes
 
 > Placeholder: how water building up over months is found.
