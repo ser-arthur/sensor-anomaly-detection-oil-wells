@@ -48,18 +48,19 @@ COOLING = -0.25
 HEATING = -0.017
 
 
-def flow_after(factor: float, days: pd.DataFrame) -> pd.Series:
+def flow_after(factor: float, days: pd.DataFrame, heavier: float | pd.Series = 0.0) -> pd.Series:
     """The liquid rate each day once the index is multiplied by `factor`, with the choke left alone.
 
     The reservoir gives index × (reservoir pressure - downhole pressure). The
     choke's pressure drop grows with the square of the flow, and the downhole
     pressure rises and falls with it. Together they make a quadratic in the flow.
+    A fluid that has become `heavier`, in bar, adds to the downhole pressure.
     """
     rate = days["liquid_rate"]
     index = factor * days["index"]
     drop_per_flow_squared = days["dp_choke"] / rate**2
     a = index * drop_per_flow_squared
-    c = index * (days["reservoir_pressure"] - days["dhp"] + days["dp_choke"])
+    c = index * (days["reservoir_pressure"] - days["dhp"] + days["dp_choke"] - heavier)
     return (np.sqrt(1 + 4 * a * c) - 1) / (2 * a)
 
 

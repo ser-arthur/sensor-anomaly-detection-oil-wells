@@ -689,6 +689,97 @@ One result shows why both limits matter. After the scoring we tried many other s
 
 Our reading is that this line sees something else. The gap between the downhole and the wellhead pressure comes mostly from the weight of the fluid in the well, and that weight moves when a job changes how much water or gas comes in. It could be a useful second witness. It was picked out after the scores were seen, so part of its success may be luck, and the check doesn't use it.
 
-### Slow changes
+### Finding slow rises in water
 
-> Placeholder: how water building up over months is found.
+Water can take months to build up in a well. The check for sudden changes compares one week with the two before it, so it never sees a rise that slow. A second check looks further back. It runs on every full flowing day of a producer whose oil and water are `valid`, so it also covers the years after F-12's downhole gauge failed.
+
+1. **Measure the rise.** Take the median water cut of the last 14 flowing days, and the highest such level the well had reached between 60 and 180 flowing days earlier. The rise is the difference, in points of water cut. Wells often give less water for a while after a shut-in, and coming back to the old level is then no rise.
+2. **Compare it with what the well usually shows.** The well's usual rise is the size that nine in ten of its rises over the last 365 flowing days stayed under, and it is never taken as less than 2.5 points. More than twice the usual rise raises an alarm. Days that already passed that level are left out of the usual rise, so one arrival of water can't hide the next. A well needs at least 50 earlier rises to be judged, unless it was dry until then.
+3. **Ask whether the instruments agree.** Oil and water are shared out from the field's total, so a rise in the booked water can come from the bookkeeping. Water is heavier than oil and gas, so real water makes the fluid in the well heavier and the downhole pressure goes up. The check takes the downhole pressure and removes the part that comes from the wellhead pressure and from the friction of the flow. What is left is the weight of the fluid, and it has to rise by at least 0.4 bar for each point of water, or the alarm is stopped. A well with no working downhole gauge can't be asked. Its alarm stands and is marked as resting on the booked volumes alone.
+4. **Look again two weeks later.** The alarm is confirmed if the next 14 flowing days still stand as high.
+
+Alarms less than 60 flowing days apart count as one.
+
+The numbers in step 3 come from the wells. On the dry days of F-12, F-14 and F-15 D, the downhole pressure goes up by 1.4 bar for each bar at the wellhead and by about 6 bar for each 1,000 Sm³ of liquid a day. With both taken out, each point of water adds 0.6 to 1.1 bar on the five wells with a gauge, and 0.8 at the median. The check asks for half of that.
+
+`python -m surveillance.water` runs the check. It judges 6,435 of the 7,135 flowing days and raises 9 alarms, of which 8 are confirmed.
+
+### Planted rises in water
+
+To see how large a rise has to be, slow rises were planted at 15 quiet places on F-11, F-12 and F-14. The water cut climbs in a straight line over 60 flowing days and then stays up. The other readings follow: the fluid gets heavier, the well flows less, and the pressures settle where the reservoir and the choke agree. A rise is caught if the check raises an alarm within 120 flowing days of its start.
+
+| Rise in the water cut | Caught, of 15 | Flowing days until the alarm, at the median |
+|---|---|---|
+| 5 points | 9 | 57 |
+| 10 points | 12 | 41 |
+| 20 points | 15 | 28 |
+
+How small a rise the check can find depends on the well. This is the rise an alarm needs, at the median over each well's record:
+
+| Well | Points of water cut |
+|---|---|
+| F-14 | 5.9 |
+| F-15 D | 6.1 |
+| F-12 | 6.5 |
+| F-11 | 14.9 |
+| F-1 C | 68.9 |
+
+F-11's water rose steadily for two years, so only a much faster rise stands out. From 2015 F-1 C flowed a few weeks at a time, and each time it started with a slug of water. After that, almost no rise is unusual for it.
+
+**Changes in the booking alone.** At the same places, only the booked oil and water were changed, with no instrument moving. The check should stay quiet on these, and it mostly doesn't. It raised an alarm on 8 of the 15 rises of 5 points, 10 of those of 10 points and 12 of those of 20 points. Without step 3 it would have been 11, 13 and 15. Over two months the fluid's weight drifts by a few bar for other reasons, often enough to agree with a rise that was only booked. So step 3 is a much weaker filter here than it is in the check for sudden changes. In the real record it stopped one rise from start to finish: F-11 in November 2013, where the booked water cut went up by 5 to 6 points and the fluid got no heavier.
+
+The planted rises also helped to shape the check. The friction of the flow in step 3, and leaving earlier alarms out of the usual rise in step 2, were both added after a first try at planting. These counts therefore show the check at its best.
+
+### The water alarms
+
+`python -m surveillance.water_scoring` measures the check and looks for what lies behind each alarm. The water cut and the earlier high are those of the day the alarm was raised.
+
+| Well | Raised | Water cut | Earlier high | Largest rise | Weight of the fluid | What is known |
+|---|---|---|---|---|---|---|
+| F-14 | 23 June 2009 | 8% | 3% | 28 points | +5.7 bar | Both agents marked it, from 8 May |
+| F-12 | 21 December 2009 | 9% | 4% | 27 points | +8.3 bar | Both agents marked it, from 4 October |
+| F-14 | 22 June 2010 | 57% | 50% | 10 points | +12.6 bar | Nothing |
+| F-1 C | 8 July 2014 | 12% | 0% | 34 points | +14.5 bar | Both agents marked it, from 23 May |
+| F-15 D | 21 November 2014 | 5% | 0% | 5 points | +4.9 bar | Nothing. The one alarm that wasn't confirmed |
+| F-12 | 20 July 2015 | 65% | 60% | 11 points | No gauge | Nothing |
+| F-15 D | 22 August 2015 | 17% | 7% | 28 points | +6.0 bar | The crew's new perforations, a week before |
+| F-11 | 1 September 2015 | 50% | 35% | 19 points | +12.8 bar | Nothing |
+| F-12 | 4 March 2016 | 83% | 78% | 5 points | No gauge | Nothing |
+
+**The rises marked by eye.** Both AI agents marked water arriving slowly on three wells: F-14 in May 2009, F-12 in October 2009 and F-1 C in May 2014. The check raised an alarm on all three, 46, 78 and 46 days after the earlier of the two agents' start days. An alarm counts as found within 180 days, and three dates picked at random on those wells would find 0.4. The check was designed with these wells' records already seen, so this score also shows it at its best.
+
+**The other alarms.** Five have no job and no mark behind them. Our reading of three of them:
+
+- **F-11 in September 2015.** The booked water cut jumped from 35% to 43% in one day, on 2 July, while the pressures hardly moved. That looks like a new well test being booked. The fluid had been getting heavier for months, so our reading is that the water is real and was booked late.
+- **F-12 in July 2015.** The crew had closed the well's watered zone and opened a new one in November 2014. The water cut started again at about 23% in January and reached 65% by July. The alarm comes late: until then, the check was comparing the well with the 96% it gave before the job.
+- **F-14 in June 2010.** This is the arrival of 2009 picking up again, after some months at about 50%.
+
+Nothing outside the readings confirms these five, and the two on F-12 rest on the booked volumes alone.
+
+### The water check's settings
+
+An alarm that disappears when a setting is nudged says more about the setting than about the well. So each of the check's nine settings was moved to a value on either side, one at a time. The 14 days became 7 and 21, for example, and the 60 became 45 and 90. That gives 18 versions.
+
+Six of the 9 alarms came back in all 18. The other three are the smallest rises, and they came back in 15 or 16: F-15 D in November 2014, F-12 in March 2016 and F-14 in June 2010. Three of the versions raised alarms that the check doesn't, four in all.
+
+### The water check against a line carried forward
+
+The usual way to look ahead at a well's water is to plot the logarithm of its water-oil ratio against the liquid it has produced, fit a straight line and carry it forward. That was tried as well. The line was fitted to the past year, ending 90 flowing days ago, and the same steps 2 to 4 were applied to how far the water stood above it.
+
+| | The check | The line |
+|---|---|---|
+| Alarms | 9 | 9 |
+| Rises marked by both agents, of 3 | 3 | 2 |
+| Planted rise of 5 points, of 15 | 9 | 7 |
+| Planted rise of 10 points, of 15 | 12 | 12 |
+| Planted rise of 20 points, of 15 | 15 | 15 |
+| Days until the alarm, 20 points | 28 | 40 |
+
+The line needs a longer past, so it couldn't judge F-1 C when its water arrived. It also takes a well's return to an old level for a rise: two of its alarms, on F-12 in May 2012 and on F-14 the same month, came while the water was within about 2 points of its earlier high. On the other two arrivals it was faster than the check, by 22 days on F-14 and 52 on F-12. The check keeps the comparison with the earlier high, because it can judge a young well and because it is simpler to explain.
+
+### Limits of the water check
+
+- **Very slow rises.** Anything under about 5 points in 60 flowing days passes as the well's usual behaviour. F-11 went from 6% to 32% between September 2013 and June 2015 without an alarm.
+- **Wells that are mostly water.** Above about 90% there is little room left to rise by 5 points, though the oil can still halve.
+- **After a job.** When a job cuts the water, the check can't see a new rise until about 180 flowing days have passed.
+- **Little to score against.** Three marked rises and 15 planting places are few, and no drilling report says when water arrived in a well.

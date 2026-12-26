@@ -163,11 +163,14 @@ def windows(table: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([well_windows(rows) for _, rows in days.groupby("well", sort=False)], ignore_index=True)
 
 
-def runs(found: pd.DataFrame, chosen: pd.Series) -> pd.Series:
-    """A number for each chosen window, the same for those on one well that share a day with the one before."""
+def runs(found: pd.DataFrame, chosen: pd.Series, apart: int = DAYS_BEFORE + DAYS_AFTER) -> pd.Series:
+    """A number for each chosen window, the same for those on one well less than `apart` places after the last.
+
+    By default, that is the windows that share a day.
+    """
     position = found.groupby("well").cumcount()[chosen]
-    apart = position.groupby(found.loc[chosen, "well"]).diff().fillna(np.inf) >= DAYS_BEFORE + DAYS_AFTER
-    return apart.cumsum()
+    new = position.groupby(found.loc[chosen, "well"]).diff().fillna(np.inf) >= apart
+    return new.cumsum()
 
 
 def alarms(found: pd.DataFrame) -> pd.DataFrame:

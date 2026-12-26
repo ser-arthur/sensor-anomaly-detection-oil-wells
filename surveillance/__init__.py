@@ -8,5 +8,6 @@ one table with a row per well, day and reading.
 producer gives for the pressure driving it, day by day. `changes` looks for
 sudden changes in it, `change_scoring` sets its alarms against what the crew
 recorded, and `change_models` compares it with models trained on each well's
-past.
+past. `water` looks for water building up slowly, and `water_scoring` measures
+what it catches.
 """
