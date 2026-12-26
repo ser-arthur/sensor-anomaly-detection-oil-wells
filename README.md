@@ -6,6 +6,8 @@ A model can only learn how a well normally behaves if it is trained on readings 
 
 The study first screens every reading and labels it with whether it can be trusted, and why. A record labelled this way can be used to train a machine-learning model on the trusted readings, and to test it on faults and changes that are already known.
 
+It then searches the trusted readings for changes in the wells themselves, such as a new layer of the reservoir being opened or water arriving, and tests what it finds against the crew's own reports.
+
 Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/sensor-anomaly-detection-oil-wells/).
 
 ## The data
@@ -18,7 +20,7 @@ Each number in the file is a reading: one value for one well on one day, such as
 
 ## The two aims
 
-The three kinds of reading are separated in two steps, one for each aim. The first aim is to find the faulty readings: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. What is left are readings that can be trusted, and the second aim is to look among them for unexpected changes in the wells, such as a pressure falling faster than forecast or water arriving early.
+The three kinds of reading are separated in two steps, one for each aim. The first aim is to find the faulty readings: gauges that failed, stuck on one value or worked for only part of a day, a recording system that stopped, and volumes booked wrongly. What is left are readings that can be trusted, and the second aim is to look among them for unexpected changes in the wells, such as a new layer starting to flow or water arriving early.
 
 ## Finding faults in the data
 
@@ -144,7 +146,50 @@ The events also flag 21 readings the rules leave valid. Twenty of them fall in t
 
 ## Detecting changes in well behaviour
 
-> Placeholder for the second aim: what counts as a change in behaviour, how it is detected in the readings labelled `valid`, and the results.
+Once the faulty readings are set aside, a well's pressures and rates still go up and down from day to day. Much of that comes from how the well is run: the crew shuts it in, or opens the choke, the valve that controls how fast it flows. Sometimes the well itself has changed, because the crew opened a new layer of the reservoir or water has started to come in with the oil. The second aim is to find those changes in the well.
+
+Two checks do this. One looks for sudden changes, and the other for water that builds up slowly. Both compare a well with its own past, and raise an alarm for an engineer to look into.
+
+### Sudden changes
+
+The first check follows the productivity index: how much oil and water a well produces for each bar of difference between the pressure in the reservoir and the pressure at the bottom of the well. The index stays about the same when the choke is opened or closed, and moves when the well itself changes. In August 2015 the crew opened new holes into the reservoir on F-15 D, and its index rose to several times what it had been. The well was shut in from the middle of July until the work was done, so there are no dots for those weeks.
+
+![F-15 D's productivity index in 2015. It stays near 1.3 until the well is shut in, in the middle of July, and is between 4 and 10 after the crew opens new holes in August. The alarm is on 19 August.](docs/images/sudden-change.svg)
+
+The check compares each week with the two weeks before it. It raises an alarm when the index has moved by more than twice what is usual for that well, and the well's other instruments show the change too.
+
+### Slow rises in water
+
+The second check follows the water cut, the share of water in the liquid a well produces. On F-14, water began to build up in May 2009, and by the end of the year it was more than 40% of the liquid.
+
+![F-14's water cut in 2009. It is mostly below 5% until May, near 10% when the alarm is raised on 23 June, and above 40% at the end of December.](docs/images/slow-water.svg)
+
+The check compares the last two weeks with the highest level the well had reached two to six months earlier. It raises an alarm when the rise is more than twice what is usual for that well. Water is heavier than oil, so the pressure at the bottom of the well should rise with it, and the check looks for that wherever there is a working gauge.
+
+### Results
+
+The checks were tested in two ways. Their alarms were compared with changes already known from the crew's drilling reports, or marked by two AI agents who read the wells' records without seeing the alarms. Changes of a known size were also added to a copy of the data, at 93 places for the first check and 15 for the second, to see how many would be found.
+
+| | Sudden changes | Slow rises in water |
+|---|---|---|
+| Alarms raised | 19 | 9 |
+| Known changes found | 5 of the crew's 7 jobs that opened or closed part of a well | All 3 rises that both agents marked |
+| Large added changes found | 80%, when the index was halved | 100%, when water rose by 20 points |
+| Smaller added changes found | 44%, when the index fell by 30% | 60%, when water rose by 5 points |
+| Alarms with no known cause | 12 | 5 |
+
+The alarms not in the table are 2 sudden changes that both agents marked and no report explains, and a rise in water after the crew's work on F-15 D. Our reading is that most of the 12 sudden changes with no known cause are false alarms.
+
+Machine-learning models trained on each well's past were also tried in place of the first check. The best of them found 4 of the crew's 7 jobs and missed more of the added changes, so the simpler check was kept.
+
+### Limitations
+
+- The check for sudden changes needs a working downhole gauge. F-5 never had one, and F-12's failed in October 2010.
+- Small changes are missed, and how small depends on the well. The index has to fall by about 19% on F-11 before there is an alarm, and by about 49% on F-1 C.
+- The water check can't reliably tell water arriving from a change in how the field's total volumes were divided between the wells.
+- Both checks were designed and tested on the same wells, so they would probably do less well on another field.
+
+[docs/how-it-works.md](docs/how-it-works.md#10-detecting-changes-in-well-behaviour) explains both checks in full, with every alarm and every test.
 
 ## Run it
 
@@ -175,6 +220,7 @@ pytest
 | `python -m surveillance.change_models` | Compares the check with a fitted line and boosted decision trees trained on each well's past, writing the scores to `output/`. It takes a minute or two |
 | `python -m surveillance.water` | Checks each producer for water rising faster than the well usually shows, and writes every day it judged and every alarm to `output/` |
 | `python -m surveillance.water_scoring` | Measures the water check: planted rises of known size, other settings, a line carried forward from the well's past, and the rises two AI agents marked by eye. It writes the results to `output/` |
+| `python -m surveillance.figures` | Draws the two charts on this page from the readings and the alarms, and writes them to `docs/images/` |
 | `python -m surveillance.viewer` | Writes the viewer's data to `viewer/public/data/`: a field file, and one file for each well. `python -m surveillance.viewer page` writes the earlier single-file viewer to `output/viewer/index.html` |
 
 The viewer is a TypeScript app in `viewer/`, built with Vite. Pick a well to see the faults and the real changes in its record, and click any reading to see its label and the reasons for it. With Node 22 or later, after `python -m surveillance.viewer`:

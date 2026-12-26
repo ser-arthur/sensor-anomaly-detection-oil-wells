@@ -268,6 +268,15 @@ def test_the_changes_the_agents_marked(marks):
     assert scores == {"A": (6, 6, 1.1), "B": (4, 4, 0.7)}
 
 
+def test_every_sudden_change_an_agent_was_sure_of_or_thought_likely_has_an_alarm_where_there_is_a_gauge(marks):
+    certain = {agent: rows[rows["certainty"].isin(["sure", "likely"])] for agent, rows in marks.items()}
+    assert {agent: len(rows) for agent, rows in certain.items()} == {"A": 8, "B": 6}
+    for rows in certain.values():
+        missed = rows[~rows["alarm"]]
+        assert missed["well"].tolist() == ["F-12"]
+        assert (missed["start"] > "2010-10-31").all()
+
+
 def test_a_mark_meets_an_alarm_from_14_days_before_it_to_7_after(record):
     alarm = record.alarms[(record.alarms["well"] == "F-11") & (record.alarms["start"] == "2015-03-12")].iloc[0]
     day = pd.Timedelta(days=1)
