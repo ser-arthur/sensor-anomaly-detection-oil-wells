@@ -4,7 +4,8 @@ The app opens on a health map of all seven wells, and on one faulty sensor besid
 one real change in a well. For one well it shows every reading over time, the
 faults and real changes found in it, and, for any reading picked, its label and
 the reasons for it. The crew's records and the events layer appear where they
-cover a reading.
+cover a reading. The alarms of the two change checks stand on each producer's
+chart, with what is known behind each one.
 
 Run from the repo root:
 
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from surveillance import data, derived, events, records, trust
+from surveillance import alarms, change_scoring, changes, data, derived, events, records, trust
 from surveillance.rules import FAILED, REASONS, SUSPECT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,6 +145,25 @@ DROPS = [
     {"well": "F-12", "channels": ["whp", "dhp"], "start": "2010-09-24", "end": "2010-10-31"},
     {"well": "F-15 D", "channels": ["whp", "dht"], "start": "2016-06-14", "end": "2016-07-11"},
 ]
+
+# The two changes on the first page: a well that flows better after the crew's work, and water building up in another.
+# Each is drawn from the reading that its check follows, with the alarm that was raised.
+CHANGES = [
+    {"well": "F-15 D", "channels": ["index"], "start": "2015-05-15", "end": "2015-10-31", "raised": "2015-08-19"},
+    {"well": "F-14", "channels": ["water_cut"], "start": "2008-11-01", "end": "2009-12-31", "raised": "2009-06-23"},
+]
+
+# The reading that the check for sudden changes follows. It is worked out from the labelled readings, so it has no label
+# of its own, and the app shows it on the days it could be worked out.
+INDEX = "index"
+INDEX_META = {
+    "key": INDEX,
+    "label": "Productivity",
+    "unit": "Sm³/d per bar",
+    "kind": "index",
+    "decimals": 1,
+}
+ALARM_DECIMALS = {INDEX: 2, "liquid_rate": 0, "drawdown": 0, "choke": 0, "water_cut": 1}
 
 # The readings counted on the health map. A value worked out from others would count their faults a second time.
 MAPPED = [c for c in CHANNEL_ORDER if c != "dp_tubing" and c not in derived.DERIVED]
@@ -309,6 +329,91 @@ def flagged_days(well: dict) -> list[list]:
     return runs
 
 
+def _runs(days: list[int]) -> list[list[int]]:
+    """Days in order, as the first and last of each unbroken run."""
+    runs: list[list[int]] = []
+    for day in days:
+        if runs and day == runs[-1][1] + 1:
+            runs[-1][1] = day
+        else:
+            runs.append([day, day])
+    return runs
+
+
+def change_data(table: pd.DataFrame, wells: dict[str, dict], reasons: list[str]) -> dict[str, dict]:
+    """What the two change checks have to say about each producer: the index that one of them follows, the days each
+    could judge, the alarms, and the crew's jobs on the well with their own words for each."""
+    index = changes.days_with_index(table)
+    judged = alarms.judged_days(table)
+    raised = alarms.build(table)
+    work = change_scoring.read_jobs()
+    valid, missing = (str(trust.TRUST.index(t)) for t in (trust.VALID, trust.MISSING))
+    out = {}
+    for name, well in wells.items():
+        start = pd.Timestamp(well["start"])
+
+        def day_of(date: pd.Timestamp) -> int:
+            return (date - start).days
+
+        def readings(side: dict[str, float]) -> dict[str, float | None]:
+            return {c: _round(v, ALARM_DECIMALS[c]) for c, v in side.items()}
+
+        own = index[index["well"] == name]
+        values: list[float | None] = [None] * well["days"]
+        for row in own.itertuples():
+            values[day_of(row.date)] = _round(getattr(row, INDEX), INDEX_META["decimals"])
+        out[name] = {
+            "index": {
+                "v": values,
+                "t": "".join(missing if v is None else valid for v in values),
+                "r": [reasons.index("")] * well["days"],
+            },
+            "judged": {
+                check: _runs([day_of(date) for date in days.loc[days["well"] == name, "date"]])
+                for check, days in judged.items()
+            },
+            "alarms": [
+                {
+                    "check": a.check,
+                    **{key: day_of(getattr(a, key)) for key in ("raised", "last", "begins")},
+                    **{
+                        key: [[day_of(d) for d in side] for side in getattr(a, key)] for key in ("compared", "measured")
+                    },
+                    "change": a.change,
+                    "confirmed": bool(a.confirmed),
+                    "behind": a.behind,
+                    "beside": a.beside,
+                    "job": a.job,
+                    **{key: _round(getattr(a, key), 2) for key in ("level", "low", "high")},
+                    "before": readings(a.before),
+                    "after": readings(a.after),
+                    "gauge": a.check == alarms.SUDDEN or pd.notna(a.heavier),
+                }
+                for a in raised[raised["well"] == name].itertuples()
+            ],
+            "jobs": [
+                {
+                    "name": job.event,
+                    "first": day_of(job.first),
+                    "last": day_of(job.last),
+                    "opened": job.kind == change_scoring.JOB,
+                    "work": [
+                        {
+                            "date": w.date.strftime("%Y-%m-%d"),
+                            "time": w.time,
+                            "work": w.work,
+                            "report": w.report,
+                            "excerpt": w.excerpt,
+                        }
+                        for w in work[work["job"] == job.event].itertuples()
+                    ],
+                }
+                for job in change_scoring.job_events(work[work["well"] == name]).itertuples()
+            ],
+        }
+    return out
+
+
 def _stretch(well: dict, spec: dict) -> dict:
     """A stretch of one well, with the readings named, in the form of a well of its own."""
     start = pd.Timestamp(well["start"])
@@ -320,6 +425,24 @@ def _stretch(well: dict, spec: dict) -> dict:
         "context": well["context"][window],
         "channels": {c: {k: v[window] for k, v in well["channels"][c].items()} for c in spec["channels"]},
         "events_diff": [],
+    }
+
+
+def _change(well: dict, spec: dict) -> dict:
+    """A stretch of one well around an alarm, with the alarm and the crew's job behind it, if there is one."""
+    first, raised = pd.Timestamp(spec["start"]), pd.Timestamp(spec["raised"])
+    shift = (first - pd.Timestamp(well["start"])).days
+    [alarm] = [a for a in well["alarms"] if a["raised"] - shift == (raised - first).days]
+    days = {key: alarm[key] - shift for key in ("raised", "last", "begins")}
+    sides = {key: [[day - shift for day in side] for side in alarm[key]] for key in ("compared", "measured")}
+    return {
+        **_stretch(well, spec),
+        "alarms": [{**alarm, **days, **sides}],
+        "jobs": [
+            {**job, "first": job["first"] - shift, "last": job["last"] - shift}
+            for job in well["jobs"]
+            if job["name"] == alarm["job"]
+        ],
     }
 
 
@@ -352,11 +475,27 @@ def site_data(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> tuple[dict
     full = payload(rules_only, with_events)
     wells = {w["name"]: {**w, "closed": closed_days(w)} for w in full["wells"]}
     field = {key: full[key] for key in FIELD_KEYS}
+    field["channels"] = {**full["channels"], INDEX: INDEX_META}
+    for name, found in change_data(rules_only, wells, full["reason_sets"]).items():
+        index = found.pop(INDEX)
+        if any(v is not None for v in index["v"]):
+            wells[name]["channels"] = {**wells[name]["channels"], INDEX: index}
+        wells[name] |= found
     field["wells"] = [
         {**{k: w[k] for k in FIELD_WELL_KEYS}, "flagged": flagged_days(w), "file": well_file(name)}
         for name, w in wells.items()
     ]
     field["drops"] = [_stretch(wells[spec["well"]], spec) for spec in DROPS]
+    field["changes"] = [_change(wells[spec["well"]], spec) for spec in CHANGES]
+    field["alarms"] = [
+        {
+            "well": name,
+            "date": (pd.Timestamp(w["start"]) + pd.Timedelta(days=a["raised"])).strftime("%Y-%m-%d"),
+            **{key: a[key] for key in ("check", "change", "behind")},
+        }
+        for name, w in wells.items()
+        for a in w["alarms"]
+    ]
     field["rule_counts"] = rule_counts(rules_only, with_events)
     return field, wells
 

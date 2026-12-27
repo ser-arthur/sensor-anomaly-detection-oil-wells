@@ -17,18 +17,19 @@ export const WHAT: Record<string, string> = {
   dht: "Temperature at the bottom of the well",
   whp: "Pressure at the top of the well",
   wht: "Temperature at the top of the well",
-  annulus: "Pressure in the gap between the well's inner and outer pipes",
+  annulus: "Pressure between the well's inner and outer pipes",
   choke: "How far the valve that controls the flow is open",
-  dp_choke: "Pressure lost across the choke, the valve that controls the flow",
+  dp_choke: "Pressure lost across the valve that controls the flow",
   hours: "How long the well ran that day",
   oil: "Oil produced that day",
   gas: "Gas produced that day",
   water: "Water that came up with the oil",
   wi: "Water pumped into the reservoir",
-  dp_tubing: "Pressure at the bottom of the well, minus the pressure at the top",
+  dp_tubing: "Pressure at the bottom of the well minus that at the top",
   oil_rate: "The day's oil, scaled to 24 hours on stream",
   water_cut: "Water as a share of the liquid produced",
   gor: "Gas produced for each volume of oil",
+  index: "Oil and water a day for each bar of driving pressure",
 };
 
 /** The name of each reading under the heading of its place on the well, which already says where it is. */
@@ -82,6 +83,7 @@ export const BESIDE: Record<string, string[]> = {
   oil_rate: ["oil", "hours"],
   water_cut: ["water", "oil"],
   gor: ["gas", "oil"],
+  index: ["dhp", "oil"],
 };
 
 /** The readings that a finding rests on. They stand beside the reading ahead of the usual ones. */
@@ -118,6 +120,11 @@ const CREW: [RegExp, string][] = [
   [/\bBHA\b/, "BHA is the set of tools lowered into the well"],
   [/\bRIH\b/, "RIH means lowered into the well"],
   [/\bSW\b/, "SW is seawater"],
+  [/\bPLT\b/, "PLT is a tool that measures the flow along the well"],
+  [/\bMD\b|\bmMD\b/, "MD is the depth measured along the well"],
+  [/\b[Pp]erforat(?:ed|ion)\b/, "To perforate a well is to shoot holes through its wall into the reservoir"],
+  [/\bplug\b/, "A plug closes off the well below it"],
+  [/\bstraddle\b/, "A straddle is a length of pipe that covers old holes and closes them off"],
 ];
 
 /** What the short names and trade words in a piece of a report mean. */

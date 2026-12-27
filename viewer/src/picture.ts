@@ -1,15 +1,22 @@
 // The open chart as a picture to save, with the names and dates it needs to stand alone.
+import { drawAlone, drawRings, headOf, SPAN } from "./alarms";
 import { atDay, C, FONT, line, ticks, type Scale } from "./draw";
 import { el } from "./dom";
 import { changed, formatDate, isoOf } from "./model";
-import type { Field, Well } from "./types";
+import type { Alarm, Field, Well } from "./types";
 
 const WIDE = 1200;
 const HIGH = 520;
 /** Pixels for each unit of the drawing, so the picture stays sharp in a document. */
 const SHARP = 2;
 
-export function savePicture(field: Field, well: Well, channel: string, days: [number, number], events: boolean): void {
+/** What the marks on the chart stand for. */
+const legend = (alarm: Alarm | null) =>
+  alarm
+    ? `Daily values, with their ${SPAN[alarm.check]}-day median in bold. The grey band is the range that is usual for the well.`
+    : "Daily readings. Red is failed, amber is suspect, and blue is a real change in the well.";
+
+export function savePicture(field: Field, well: Well, channel: string, days: [number, number], events: boolean, alarm: Alarm | null): void {
   const canvas = document.createElement("canvas");
   canvas.width = WIDE * SHARP;
   canvas.height = HIGH * SHARP;
@@ -20,13 +27,18 @@ export function savePicture(field: Field, well: Well, channel: string, days: [nu
   g.textBaseline = "alphabetic";
   g.fillStyle = C.ink;
   g.font = `500 22px ${FONT}`;
-  g.fillText(well.name + ", " + field.channels[channel].label.toLowerCase(), 48, 60);
+  const { label, unit } = field.channels[channel];
+  g.fillText(well.name + ", " + label.toLowerCase() + (channel === "index" ? ", " + unit : ""), 48, 60);
   g.font = `14px ${FONT}`;
   g.fillStyle = C["ink-3"];
   const [first, last] = days.map((d) => formatDate(well.start, d));
-  g.fillText(`Daily readings, ${first} to ${last}. Red is failed, amber is suspect, and blue is a real change in the well. Data: Equinor, Volve field.`, 48, 88);
+  g.fillText(`${first} to ${last}. ${legend(alarm)} Data: Equinor, Volve field.`, 48, 88);
   const s: Scale = { lo: days[0], hi: days[1], x0: 118, x1: WIDE - 48 };
-  line(g, field, well, channel, s, events, { top: 116, height: 350, unit: true, size: 14, lw: 1.75, lines: 5, change: (d) => changed(field, well, channel, d, events) });
+  const box = { top: 116, height: 350 };
+  const head = headOf(alarm);
+  const drawn = line(g, field, well, channel, s, events, { top: box.top + head, height: box.height - head, unit: channel !== "index", size: 14, lw: alarm ? 1.25 : 1.75, quiet: !!alarm, lines: 5, change: alarm ? undefined : (d) => changed(field, well, channel, d, events) });
+  if (alarm) drawAlone(g, field, well, alarm, s, drawn, box);
+  drawRings(g, well, channel, s, drawn, alarm);
   g.textAlign = "center";
   g.textBaseline = "alphabetic";
   g.fillStyle = C["ink-3"];

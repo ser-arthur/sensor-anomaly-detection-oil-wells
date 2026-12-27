@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import page from "../index.html?raw";
 import { heightOf } from "./drops";
-import { exploreHash, parseHash, REPO, trustAt } from "./model";
+import { alarmOn } from "./alarms";
+import { exampleHeight } from "./examples";
+import { alarmHash, exploreHash, parseHash, REPO, trustAt } from "./model";
 import { mapHeight } from "./overview";
 import css from "./style.css?raw";
 import { dayIn, field, well } from "./testdata";
@@ -36,8 +38,8 @@ describe("the page's menu", () => {
       new Function("location", "localStorage", "document", head[0])({ hash }, { getItem: () => null }, { documentElement });
       return documentElement.dataset.page;
     };
-    const links = ["", "#", "#overview", "#explore", "#explore/F-12", "#explore/F-15%20D/dht/2016-07-10", "#rules", "#rules/R3", "#evidence", "#evidence/crew", "#nowhere", "#rulesets", "#explorer/F-12"];
-    expect(links).toHaveLength(13);
+    const links = ["", "#", "#overview", "#explore", "#explore/F-12", "#explore/F-15%20D/dht/2016-07-10", "#explore/F-15%20D/alarm/2015-08-19", "#rules", "#rules/R3", "#rules/sudden", "#evidence", "#evidence/crew", "#nowhere", "#rulesets", "#explorer/F-12"];
+    expect(links).toHaveLength(15);
     expect(links.map(opensOn)).toEqual(links.map((hash) => parseHash(hash).view));
   });
 });
@@ -61,18 +63,20 @@ describe("the buttons for how much of a record to show", () => {
 });
 
 describe("the first page", () => {
-  it("opens on the health map, with the two drops after it", () => {
+  it("opens on the health map, with the two drops and the alarms for changes after it", () => {
     const home = page.slice(page.indexOf('id="view-overview"'), page.indexOf('id="view-explore"'));
-    expect(all(home, / id="(field-map|drop-\w+)"/g)).toEqual(["field-map", "drop-gauge", "drop-seawater"]);
+    expect(all(home, / id="(field-map|drop-\w+|example-\w+|circles)"/g)).toEqual(["field-map", "drop-gauge", "drop-seawater", "example-sudden", "example-water", "circles"]);
   });
 });
 
 describe("the links on the first page", () => {
   const links = all(page, /href="(#explore\/[^"]+)"/g);
+  const alarms = links.filter((hash) => parseHash(hash).alarm);
 
   it("lead to readings that show what they say", () => {
-    expect(links).toHaveLength(6);
-    const labels = links.map((hash) => {
+    const readings = links.filter((hash) => !alarms.includes(hash));
+    expect(readings).toHaveLength(6);
+    const labels = readings.map((hash) => {
       const { well: name, channel, date } = parseHash(hash);
       expect(exploreHash(name!, channel!, date!)).toBe(hash);
       return trustAt(field, well(name!), channel!, dayIn(well(name!), date!), false);
@@ -80,11 +84,20 @@ describe("the links on the first page", () => {
     expect(labels).toEqual(["failed", "failed", "suspect", "suspect", "failed", "valid"]);
   });
 
-  it("lead to each of the four checks, and to the code", () => {
-    const checks = all(page, /href="#evidence\/(\w+)"/g);
-    expect(checks).toEqual(["planted", "review", "crew", "engineer"]);
-    expect(all(code["./evidence.ts"], /\bid: "(\w+)"/g)).toEqual(checks);
-    expect(code["./evidence.ts"]).toContain("Four checks compare their results");
+  it("lead to alarms that were raised", () => {
+    expect(alarms).toHaveLength(2);
+    for (const hash of alarms) {
+      const { well: name, date } = parseHash(hash);
+      expect(alarmHash(name!, date!)).toBe(hash);
+      expect(alarmOn(well(name!), date!), hash).toBeDefined();
+    }
+  });
+
+  it("lead to each of the four tests of the labels, to those of the alarms, and to the code", () => {
+    const tests = all(page, /href="#evidence\/(\w+)"/g);
+    expect(tests).toEqual(["planted", "review", "crew", "engineer", "changes"]);
+    expect(all(code["./evidence.ts"], /\bid: "(\w+)"/g)).toEqual(tests);
+    expect(code["./evidence.ts"]).toContain("Four tests compare their results with answers from other sources, and a fifth covers the alarms");
     expect(page).toContain(`href="${REPO}"`);
   });
 });
@@ -94,6 +107,7 @@ describe("the room kept for the drawings before they are drawn", () => {
     const room = (rules: string, name: string) => Number(rules.match(new RegExp(`\\n *\\.${name} \\{[^}]*min-height: (\\d+)px`))?.[1]);
     const [wide, tablet, phone] = [css.slice(0, css.indexOf("@media")), media("(max-width: 1100px)"), media("(max-width: 760px)")];
     expect([wide, phone].map((rules) => room(rules, "drop-chart"))).toEqual([heightOf(false), heightOf(true)]);
+    expect([wide, phone].map((rules) => room(rules, "example-chart"))).toEqual([exampleHeight(false), exampleHeight(true)]);
     const wells = field.wells.length;
     expect([wide, tablet, phone].map((rules) => room(rules, "field-map"))).toEqual([mapHeight(wells, false, false), mapHeight(wells, false, true), mapHeight(wells, true, true)]);
   });

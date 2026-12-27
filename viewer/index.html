@@ -109,7 +109,7 @@
   </section>
 
   <section class="block">
-    <h2>How the results were checked</h2>
+    <h2>How the results were tested</h2>
     <div class="checks">
       <a class="check" href="#evidence/planted">
         <h3>Faults added on purpose</h3>
@@ -134,15 +134,33 @@
     </div>
   </section>
 
-  <section class="block stages">
-    <h2>The two stages of the study</h2>
-    <div>
-      <h3>Stage 1: faulty readings</h3>
-      <p>Rules label every reading as valid, suspect or failed, and let real changes pass. <br>Faults come first, because a search for changes would pick them up too. <br>This is the stage shown here.</p>
+  <section class="pair">
+    <h2>Changes in well behaviour</h2>
+    <p class="sub">With the faulty readings set aside, two checks look for changes in the wells themselves. <br>Each one compares a well with its own past, and raises an alarm when the well leaves its usual range.</p>
+    <div class="examples">
+      <article class="example">
+        <h3>Sudden change<a class="under" href="#explore/F-15 D/alarm/2015-08-19"><span>Well </span>F-15 D, August 2015</a></h3>
+        <p class="plots">Cubic metres of oil and water a day for each bar of pressure driving the flow. <br>The bold line is the median of 7 days.</p>
+        <div class="example-chart" id="example-sudden"><canvas role="img" aria-label="Productivity of well F-15 D, 15 May to 31 October 2015, with the alarm of 19 August"></canvas></div>
+        <p>The crew opens new holes in the wall of the well, and two months later it still gives almost three times as much for each bar. <br>The alarm is raised five days after the work ends.</p>
+      </article>
+      <article class="example">
+        <h3>Rise in water<a class="under" href="#explore/F-14/alarm/2009-06-23"><span>Well </span>F-14, June 2009</a></h3>
+        <p class="plots">Share of water in the liquid that the well gives. <br>The bold line is the median of 14 days.</p>
+        <div class="example-chart" id="example-water"><canvas role="img" aria-label="Water cut of well F-14, 1 November 2008 to 31 December 2009, with the alarm of 23 June 2009"></canvas></div>
+        <p>Water starts to come in with the oil, and by the end of the year it is more than 40% of the liquid. <br>Looking back over the record, two AI agents marked the start of the rise about six weeks before the alarm.</p>
+      </article>
     </div>
-    <div>
-      <h3>Stage 2: changes in the well</h3>
-      <p>Two checks compare each well's valid readings with its own past. <br>One looks for sudden changes, and the other for water that builds up slowly. <br>The <a class="under" href="https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells#detecting-changes-in-well-behaviour">method and results</a> are on GitHub.</p>
+    <div class="behind">
+      <h3>Evidence for each alarm</h3>
+      <div>
+        <div class="circles" id="circles"></div>
+        <ul class="key">
+          <li><span class="ring full"></span>Backed by other evidence</li>
+          <li><span class="ring"></span>No other evidence</li>
+        </ul>
+      </div>
+      <p>Each circle is one alarm, and a filled one is backed by the crew's reports or by two AI agents who went through the same readings without seeing the alarms. <br>Without such evidence, a sudden change is probably a false alarm, and a rise in water may only be a change in how the field's volumes are shared between the wells. <br><a class="under" href="#evidence/changes">How the checks were tested</a></p>
     </div>
   </section>
 </main>

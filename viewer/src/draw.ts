@@ -161,15 +161,35 @@ export function ticks(start: string, s: Scale): [number, string][] {
     }
   }
   const gap = span > 1400 ? 44 : weeks ? 64 : 60;
-  let last = -1e9;
-  const kept = out.filter(({ d }) => {
-    const x = atDay(s, d);
-    if (x - last < gap || x > s.x1 - 18) return false;
-    last = x;
-    return true;
-  });
-  if (span > 1400) return kept.map(({ d, text }) => [d, text]);
-  return kept.map(({ d, text, year }, i) => [d, !i || year !== kept[i - 1].year ? text + " " + year : text]);
+  const kept: [number, string][] = [];
+  let last = { x: -Infinity, half: 0, year: 0 };
+  for (const { d, text, year } of out) {
+    const label = span > 1400 || year === last.year ? text : text + " " + year;
+    // A character is about seven pixels wide, and a date at the left edge is written to the right of its place.
+    const half = label.length * 3.5;
+    const x = Math.max(atDay(s, d), s.x0 + half);
+    if (x - last.x < Math.max(gap, last.half + half + 10) || x > s.x1 - 18) continue;
+    kept.push([d, label]);
+    last = { x, half, year };
+  }
+  return kept;
+}
+
+/** A value on an axis, with as many decimals as its step needs. */
+export function tickText(value: number, step: number): string {
+  const decimals = [0, 1, 2, 3].find((n) => Math.abs(step * 10 ** n - Math.round(step * 10 ** n)) < 1e-6) ?? 3;
+  return Math.abs(value) < step / 1e6 ? "0" : formatNumber(value, decimals);
+}
+
+/**
+ * The top of the axis for a productivity index. It divides by a difference in pressure, so on a few days when the
+ * difference is small it runs to many times its usual size and would flatten the rest of the record.
+ */
+export function indexTop(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const largest = sorted[sorted.length - 1];
+  const usual = sorted[Math.floor(0.975 * (sorted.length - 1))];
+  return largest > 2 * usual ? 1.25 * usual : largest;
 }
 
 const unusable = (t: Trust) => t === "failed" || t === "missing" || t === "not_fitted";
@@ -268,7 +288,10 @@ export function line(
   }
   const amount = isAmount(field, channel);
   if (!isFinite(mn)) [mn, mx] = [0, 1];
-  if (zero || amount || mn < (mx - mn) * 0.6) mn = Math.min(0, mn);
+  const largest = mx;
+  if (field.channels[channel].kind === "index" && mx > mn) mx = indexTop(v.slice(s.lo, s.hi + 1).filter((x) => x != null));
+  // An index is read as a share of what it was, so its axis starts at zero.
+  if (zero || amount || field.channels[channel].kind === "index" || mn < (mx - mn) * 0.6) mn = Math.min(0, mn);
   if (mx === mn) mx = mn + 1;
   // The axis ends where the readings do, and the grid lines fall on round values inside it.
   const room = (mx - mn) * 0.05;
@@ -276,7 +299,8 @@ export function line(
   const bot = o.axis?.[0] ?? (mn === 0 ? 0 : mn - room);
   const top = o.axis?.[1] ?? mx + room;
   const pad = 6;
-  const Y = (y: number) => o.top + pad + (1 - (clamp(y, bot, top) - bot) / (top - bot)) * (o.height - pad * 2);
+  const free = (y: number) => o.top + pad + (1 - (y - bot) / (top - bot)) * (o.height - pad * 2);
+  const Y = (y: number) => free(clamp(y, bot, top));
 
   let wide = 0;
   if (o.labels !== "none") {
@@ -292,7 +316,7 @@ export function line(
       g.lineTo(s.x1, yy);
       g.stroke();
       const last = y + step > top + 1e-9;
-      const text = formatNumber(y, step < 1 ? 1 : 0) + (o.unit && last ? " " + field.channels[channel].unit : "");
+      const text = tickText(y, step) + (o.unit && last ? " " + field.channels[channel].unit : "");
       g.fillStyle = C["ink-3"];
       g.textAlign = o.labels === "right" ? "left" : "right";
       g.fillText(text, o.labels === "right" ? s.x1 + 8 : s.x0 - 12, yy);
@@ -306,12 +330,21 @@ export function line(
   g.lineWidth = Math.max(0.9, (o.lw ?? 1.5) - Math.max(0, crowd - 1.5) * 0.2);
   g.lineJoin = "round";
   g.lineCap = "round";
+  const tall = largest > mx;
+  if (tall) {
+    // Values above the axis take the line out of the top of the chart.
+    g.save();
+    g.beginPath();
+    g.rect(s.x0, o.top, s.x1 - s.x0, o.height);
+    g.clip();
+  }
+  const high = tall ? free : Y;
   g.beginPath();
   let on = false;
   let from = 0;
   const closeDot = (d: number) => {
     // A reading that stands alone would have no length as a line.
-    if (from === d) g.lineTo(X(d) + 0.6, Y(v[d]!));
+    if (from === d) g.lineTo(X(d) + 0.6, high(v[d]!));
   };
   for (let d = s.lo; d <= s.hi && !amount; d++) {
     const value = v[d];
@@ -320,15 +353,16 @@ export function line(
       on = false;
       continue;
     }
-    if (on) g.lineTo(X(d), Y(value));
+    if (on) g.lineTo(X(d), high(value));
     else {
-      g.moveTo(X(d), Y(value));
+      g.moveTo(X(d), high(value));
       from = d;
     }
     on = true;
   }
   if (on) closeDot(s.hi);
   g.stroke();
+  if (tall) g.restore();
 
   if (o.change && amount) {
     // Nothing flows from a closed well, so its zeros are drawn as readings of their own.
@@ -380,6 +414,33 @@ export function line(
     g.stroke();
   }
   return { Y, bot, top, wide };
+}
+
+// ---------- alarms ----------
+/** A circle for an alarm: filled where something besides the readings backs it, and hollow where nothing does. */
+export function ring(g: CanvasRenderingContext2D, x: number, y: number, full: boolean, r = 4.5): void {
+  const circle = (radius: number, colour: string) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.arc(x, y, radius, 0, 7);
+    g.fill();
+  };
+  circle(r + 2, C.bg);
+  circle(r, C.ink);
+  if (!full) circle(r - 1.5, C.bg);
+}
+
+/** Words on a chart, kept clear of the lines behind them. */
+export function note(g: CanvasRenderingContext2D, text: string, x: number, y: number, align: CanvasTextAlign, colour = "ink-2"): void {
+  g.font = `13px ${FONT}`;
+  g.textAlign = align;
+  g.textBaseline = "alphabetic";
+  g.lineJoin = "round";
+  g.lineWidth = 5;
+  g.strokeStyle = C.bg;
+  g.strokeText(text, x, y);
+  g.fillStyle = C[colour];
+  g.fillText(text, x, y);
 }
 
 // ---------- real changes and the health map ----------

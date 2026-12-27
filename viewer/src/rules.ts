@@ -1,9 +1,10 @@
-// The Rules page: what each rule looks for, with a stretch of the record that shows it.
+// The Rules page: what each rule and each check for changes looks for, with a stretch of the record that shows it.
+import { alarmOn, backed } from "./alarms";
 import { loadWell } from "./data";
-import { line, setup, type LineOptions, type Scale } from "./draw";
+import { atDay, line, ring, setup, type LineOptions, type Scale } from "./draw";
 import { $, count, el, icon, lines, link, phone } from "./dom";
-import { dayOf, exploreHash, REPO, stopped } from "./model";
-import type { Field, Trust, Well } from "./types";
+import { alarmHash, dayOf, exploreHash, REPO, stopped } from "./model";
+import type { Check, Field, Trust, Well } from "./types";
 
 /** A stretch of the record that shows a fault or a change, and the day to open. */
 interface Shape {
@@ -28,6 +29,8 @@ interface RuleText {
   exact: string;
   /** Which of the readings with this rule on them to count. All of them, unless it is named. */
   counts?: Trust;
+  /** The check for changes that this is. It has alarms to count in place of readings. */
+  check?: Check;
   shape?: Shape;
 }
 
@@ -39,6 +42,8 @@ interface Group {
   blue?: boolean;
   /** Whether the group starts closed. */
   folded?: boolean;
+  /** Where to read more: the words of a link, and its place in the repository. */
+  more?: [string, string];
 }
 
 export const GROUPS: Group[] = [
@@ -192,11 +197,36 @@ export const GROUPS: Group[] = [
       },
     ],
   },
+  {
+    name: "Checks for changes in the wells",
+    about: "Two checks go through the readings labelled valid, one day at a time, and compare each well with its own past. An alarm is a prompt for an engineer to look at the well.",
+    more: ["How the checks work and how they were tested", "docs/how-it-works.md#10-detecting-changes-in-well-behaviour"],
+    rules: [
+      {
+        code: "",
+        name: "Sudden changes",
+        id: "sudden",
+        check: "sudden",
+        says: "Over a week of flow, the well gives much more or much less oil and water for each bar of pressure driving it than over the two weeks of flow before. The check needs a working gauge at the bottom of the well.",
+        exact: "The median productivity index of 7 days of flow against the 14 before. The change is more than twice the well's usual one, which is the size that 90% of its changes in the past year stayed under, and at least 3%. The reservoir's pressure is 10 bar or more above the downhole pressure. With the flow worked out from the choke in place of the recorded volumes, the index moves the same way by at least half as much, unless the choke itself was moved by more than a quarter.",
+        shape: { well: "F-15 D", channel: "index", from: "2015-05-15", to: "2015-10-31", open: "2015-08-19" },
+      },
+      {
+        code: "",
+        name: "Rises in water",
+        id: "water",
+        check: "water",
+        says: "The share of water in the liquid rises clearly above its highest level of two to six months earlier. Oil and water aren't measured well by well. The field's total is shared out between the wells by calculation, and a change in the shares can look like water arriving. The check can't reliably tell the two apart.",
+        exact: "The median water cut of the last 14 days of flow against the highest such level 60 to 180 days of flow earlier. The rise is more than twice the well's usual one, which is the size that 90% of its rises in the past year stayed under, and at least 2.5 points. The downhole pressure shows a heavier fluid, by 0.4 bar or more for each point of water, unless the well has no working downhole gauge.",
+        shape: { well: "F-14", channel: "water_cut", from: "2008-11-01", to: "2009-12-31", open: "2009-06-23" },
+      },
+    ],
+  },
 ];
 
 let built = false;
 const wells = new Map<string, Well>();
-const shapes: { canvas: HTMLCanvasElement; shape: Shape; blue: boolean; events: boolean }[] = [];
+const shapes: { canvas: HTMLCanvasElement; shape: Shape; blue: boolean; events: boolean; check?: Check }[] = [];
 
 export function renderRules(field: Field, section?: string): void {
   const main = $("view-rules");
@@ -249,7 +279,8 @@ function limits(main: HTMLElement): HTMLElement {
 
 function group(field: Field, g: Group): HTMLElement {
   const list = el("div", "rules", ...g.rules.map((r) => ruleRow(field, r, !!g.blue)));
-  if (!g.folded) return el("section", "group", el("h2", null, g.name), el("p", null, ...lines(g.about)), list);
+  const more = g.more && [" ", el("br"), link(REPO + "/blob/main/" + g.more[1], g.more[0])];
+  if (!g.folded) return el("section", "group", el("h2", null, g.name), el("p", null, ...lines(g.about), ...(more ?? [])), list);
   const box = el("details", "group", el("summary", null, el("h2", null, g.name, icon("chev")), el("p", null, ...lines(g.about))), list);
   box.addEventListener("toggle", () => box.open && drawShapes(field));
   return box;
@@ -271,11 +302,12 @@ function ruleRow(field: Field, r: RuleText, blue: boolean): HTMLElement {
   setup(canvas, ...sizeOf(s));
   // The crew's rules, E1 to E4, show only when the reports are asked for.
   const events = r.code[0] === "E";
-  shapes.push({ canvas, shape: s, blue, events });
+  shapes.push({ canvas, shape: s, blue, events, check: r.check });
   const counts = field.rule_counts[r.code] ?? {};
   const total = r.counts ? (counts[r.counts] ?? 0) : Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
   if (total) side.append(el("span", null, count(total) + (total === 1 ? " reading" : " readings")));
-  side.append(link(exploreHash(s.well, s.channel, s.open, events), "See it on " + s.well));
+  if (r.check) side.append(el("span", null, count(field.alarms.filter((a) => a.check === r.check).length) + " alarms"));
+  side.append(link(r.check ? alarmHash(s.well, s.open) : exploreHash(s.well, s.channel, s.open, events), "See it on " + s.well));
   row.append(canvas, text, side);
   return row;
 }
@@ -284,8 +316,8 @@ function ruleRow(field: Field, r: RuleText, blue: boolean): HTMLElement {
 const sizeOf = ({ beside, axis }: Shape): [number, number] => [phone() ? 200 : 196, beside && !axis ? 78 : 60];
 
 function drawShapes(field: Field): void {
-  for (const { canvas, shape, blue, events } of shapes) {
-    const { well, channel, beside, axis, from, to } = shape;
+  for (const { canvas, shape, blue, events, check } of shapes) {
+    const { well, channel, beside, axis, from, to, open } = shape;
     const w = wells.get(well);
     if (!w || !canvas.parentElement!.clientWidth) continue;
     const [wide, high] = sizeOf(shape);
@@ -294,6 +326,8 @@ function drawShapes(field: Field): void {
     const o: LineOptions = { top: 0, height: beside && !axis ? 46 : high, labels: "none", lw: 1.5, change: blue ? (d) => !!stopped(field, w, d) : undefined };
     const shared = axis && ([...axis, 1] as [number, number, number]);
     if (beside) line(g, field, w, beside, s, false, axis ? { ...o, axis: shared, quiet: true, change: undefined } : { ...o, top: 48, height: 30, quiet: true, dots: false });
-    line(g, field, w, channel, s, events, { ...o, axis: shared });
+    const { Y } = line(g, field, w, channel, s, events, { ...o, axis: shared, dots: !check });
+    const alarm = check && alarmOn(w, open);
+    if (alarm) ring(g, atDay(s, alarm.raised + 0.5), Y(alarm.level), backed(alarm));
   }
 }

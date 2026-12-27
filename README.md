@@ -8,7 +8,7 @@ The study first screens every reading and labels it with whether it can be trust
 
 It then searches the trusted readings for changes in the wells themselves, such as a new layer of the reservoir being opened or water arriving, and tests what it finds against the crew's own reports.
 
-Every labelled reading can be explored in the [viewer](https://ser-arthur.github.io/sensor-anomaly-detection-oil-wells/).
+Every labelled reading, and every alarm for a change in a well, can be explored in the [viewer](https://ser-arthur.github.io/sensor-anomaly-detection-oil-wells/).
 
 ## The data
 
@@ -220,10 +220,11 @@ pytest
 | `python -m surveillance.change_models` | Compares the check with a fitted line and boosted decision trees trained on each well's past, writing the scores to `output/`. It takes a minute or two |
 | `python -m surveillance.water` | Checks each producer for water rising faster than the well usually shows, and writes every day it judged and every alarm to `output/` |
 | `python -m surveillance.water_scoring` | Measures the water check: planted rises of known size, other settings, a line carried forward from the well's past, and the rises two AI agents marked by eye. It writes the results to `output/` |
+| `python -m surveillance.alarms` | Lists the alarms of both checks, with what is known behind each one |
 | `python -m surveillance.figures` | Draws the two charts on this page from the readings and the alarms, and writes them to `docs/images/` |
 | `python -m surveillance.viewer` | Writes the viewer's data to `viewer/public/data/`: a field file, and one file for each well. `python -m surveillance.viewer page` writes the earlier single-file viewer to `output/viewer/index.html` |
 
-The viewer is a TypeScript app in `viewer/`, built with Vite. Pick a well to see the faults and the real changes in its record, and click any reading to see its label and the reasons for it. With Node 22 or later, after `python -m surveillance.viewer`:
+The viewer is a TypeScript app in `viewer/`, built with Vite. Pick a well to see the faults in its record, the known changes in the well, and the alarms of the two checks. Click any reading to see its label and the reasons for it, or any alarm to see what is known behind it. With Node 22 or later, after `python -m surveillance.viewer`:
 
 ```
 cd viewer

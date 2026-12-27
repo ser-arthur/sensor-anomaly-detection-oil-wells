@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alarmHash,
   changed,
   dayOf,
   exploreHash,
@@ -47,6 +48,9 @@ const well: Well = {
     annulus: { v: [0, 0, 0, 0, 0, null], t: "666665", r: [0, 0, 0, 0, 0, 0] },
   },
   events_diff: [["dhp", 1, 4, 3]],
+  judged: { sudden: [], water: [] },
+  alarms: [],
+  jobs: [],
 };
 const each = <T>(f: (day: number) => T): T[] => Array.from({ length: well.days }, (_, day) => f(day));
 
@@ -114,6 +118,12 @@ describe("links", () => {
   it("lead to a reading, with a space in the well's name", () => {
     expect(parseHash("#explore/F-15%20D/dht/2016-07-10")).toEqual({ view: "explore", well: "F-15 D", channel: "dht", date: "2016-07-10", events: false });
     expect(parseHash(exploreHash("F-14", "whp", "2008-05-14", true)).events).toBe(true);
+  });
+
+  it("lead to an alarm by the day it was raised", () => {
+    expect(alarmHash("F-15 D", "2015-08-19")).toBe("#explore/F-15 D/alarm/2015-08-19");
+    expect(parseHash("#explore/F-15%20D/alarm/2015-08-19")).toEqual({ view: "explore", well: "F-15 D", date: "2015-08-19", alarm: true });
+    expect(parseHash("#explore/F-15 D/alarm/soon").date).toBeUndefined();
   });
 
   it("lead to a rule or a check", () => {

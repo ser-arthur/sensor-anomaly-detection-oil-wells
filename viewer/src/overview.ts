@@ -1,8 +1,9 @@
-// The first page's drawings: the health map of all seven wells, and the two drops. Its words are in index.html, and the field
-// file holds all that is drawn, so nothing waits for the wells' own files.
+// The first page's drawings: the health map of all seven wells, the two drops, and the alarms for changes. Its words are in
+// index.html, and the field file holds all that is drawn, so nothing waits for the wells' own files.
 import { atDay, C, dayAt, FONT, setup, ticks, wellRow, type Scale } from "./draw";
 import { $, el, link, paper, phone } from "./dom";
 import { DropChart, DROPS } from "./drops";
+import { circles, ExampleChart, EXAMPLES } from "./examples";
 import { follow } from "./follow";
 import { clamp, dayOf, exploreHash, formatDate, isoOf } from "./model";
 import type { Field, FlaggedDays, WellListing } from "./types";
@@ -11,12 +12,13 @@ import type { Field, FlaggedDays, WellListing } from "./types";
 export const FIRST = "2008-01-01";
 
 let field: Field;
-let charts: DropChart[] = [];
+let charts: { draw: () => void }[] = [];
 
 export function renderOverview(from: Field): void {
   field = from;
   if (!charts.length) {
-    charts = DROPS.map((d, i) => new DropChart(d, field, field.drops[i]));
+    charts = [...DROPS.map((d, i) => new DropChart(d, field, field.drops[i])), ...EXAMPLES.map((id, i) => new ExampleChart(id, field, field.changes[i]))];
+    $("circles").append(...circles(field.alarms));
     const box = $("field-map");
     for (const w of field.wells) {
       const a = link("#explore/" + w.name, w.name, "fw");

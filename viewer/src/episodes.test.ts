@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { episodes, months, OUTSIDE, PLACES, shutIns, span, spans, tell, type Episode } from "./episodes";
-import { shutIn, trustAt } from "./model";
+import { episodes, jobsOf, months, OUTSIDE, PLACES, shutIns, span, spans, tell, when, workOf, type Episode } from "./episodes";
+import { dayOf, shutIn, trustAt } from "./model";
 import { dayIn, field, well, wells } from "./testdata";
 import type { Well } from "./types";
 import { SAID } from "./words";
@@ -63,11 +63,28 @@ const FAULTS: Record<string, string[]> = {
   "F-4": ["Volume recorded with no hours, 18 days between August 2008 and September 2016"],
 };
 const CHANGES: Record<string, string[]> = {
-  "F-12": ["Well closed, 44 times between March 2008 and September 2016, 217 full days in all"],
-  "F-14": ["Cold seawater pumped in, 30 and 31 July 2016", "Well closed, 33 times between August 2008 and September 2016, 180 full days in all"],
-  "F-11": ["Well closed, 10 times between August 2013 and April 2016, 26 full days in all"],
-  "F-15 D": ["Cold seawater pumped in, 10 to 12 July 2016", "Well closed, 12 times between August 2014 and September 2016, 205 full days in all"],
-  "F-1 C": ["Well closed, 20 times between August 2014 and April 2016, 294 full days in all"],
+  "F-12": [
+    "Part of the well sealed off, 23 September 2010, no alarm was raised",
+    "One part sealed off, another opened, 26 November 2014",
+    "Well closed, 44 times between March 2008 and September 2016, 217 full days in all",
+  ],
+  "F-14": [
+    "Part of the well sealed off, 19 September 2010, no alarm was raised",
+    "Part of the well sealed off, 30 January 2012",
+    "Cold seawater pumped in, 30 and 31 July 2016",
+    "Well closed, 33 times between August 2008 and September 2016, 180 full days in all",
+  ],
+  "F-11": [
+    "New holes opened, 1 and 2 November 2015",
+    "New holes opened, then sealed again, 17 to 23 April 2016",
+    "Well closed, 10 times between August 2013 and April 2016, 26 full days in all",
+  ],
+  "F-15 D": [
+    "New holes opened, 12 to 14 August 2015",
+    "Cold seawater pumped in, 10 to 12 July 2016",
+    "Well closed, 12 times between August 2014 and September 2016, 205 full days in all",
+  ],
+  "F-1 C": ["New holes opened, 3 and 4 December 2014", "Well closed, 20 times between August 2014 and April 2016, 294 full days in all"],
   "F-5": ["Well closed, 51 times between September 2008 and September 2016, 257 full days in all"],
   "F-4": ["Well closed, 60 times between April 2008 and September 2016, 224 full days in all"],
 };
@@ -84,7 +101,7 @@ const OUTSIDE_ITS_LIFE: Record<string, string[]> = {
 describe("the faults and changes a well's page lists", () => {
   it.each(wells.map((w) => [w.name, w] as const))("are the ones found on %s", (name, w) => {
     expect(told(w, listOf(w, "faults"))).toEqual(FAULTS[name]);
-    expect(told(w, [...listOf(w, "changes"), shutIns(field, w)!])).toEqual(CHANGES[name]);
+    expect(told(w, [...jobsOf(field, w), ...listOf(w, "changes"), shutIns(field, w)!])).toEqual(CHANGES[name]);
     expect(told(w, listOf(w, "outside")).sort()).toEqual([...OUTSIDE_ITS_LIFE[name]].sort());
   });
 
@@ -128,6 +145,36 @@ describe("the faults and changes a well's page lists", () => {
     const found = episodes(field, w, true).find((e) => e.cause === "hours")!;
     expect(tell(field, w, found).when).toBe("4 days between August and December 2014");
     expect(found.spells).toContainEqual([dayIn(w, "2014-12-04"), dayIn(w, "2014-12-05")]);
+  });
+});
+
+describe("the crew's work on a well", () => {
+  const jobs = wells.flatMap((w) => jobsOf(field, w).map((e) => ({ w, e, job: e.job! })));
+
+  it("is listed with every job that opened or sealed off part of a well", () => {
+    expect(jobs).toHaveLength(8);
+    expect(jobs.map(({ job }) => job.name)).toEqual(wells.flatMap((w) => w.jobs.filter((j) => j.opened).map((j) => j.name)));
+    for (const { w, e, job } of jobs) {
+      expect([e.from, e.to], job.name).toEqual([dayOf(w.start, job.work[0].date), dayOf(w.start, job.work[job.work.length - 1].date)]);
+      expect(trustAt(field, w, e.open.channel, e.open.day, false), job.name).toBe("valid");
+    }
+    // F-12's gauge at the bottom had failed by its second job.
+    expect(jobs.filter(({ e }) => e.open.channel !== "dhp").map(({ job, e }) => [job.name, e.open.channel])).toEqual([["F-12 November 2014", "whp"]]);
+  });
+
+  it("is told in one sentence with its dates", () => {
+    expect(jobs.map(({ w, job }) => workOf(w, job))).toEqual([
+      "The crew set a plug on 23 September 2010, which sealed off part of the well.",
+      "The crew set a plug on 26 November 2014, which sealed off part of the well, and opened new holes in another part.",
+      "The crew set a plug on 19 September 2010, which sealed off part of the well.",
+      "The crew set a plug on 30 January 2012, which sealed off part of the well.",
+      "The crew opened new holes in the wall of the well, into the reservoir, on 1 and 2 November 2015.",
+      "The crew opened new holes in the wall of the well, into the reservoir, on 17 April 2016, and sealed them off again on 22 and 23 April.",
+      "The crew opened new holes in the wall of the well, into the reservoir, from 12 to 14 August 2015.",
+      "The crew opened new holes in the wall of the well, into the reservoir, on 3 and 4 December 2014.",
+    ]);
+    const f15 = well("F-15 D");
+    expect(when(f15, f15.jobs[0], "perforated", false)).toBe("from 12 to 14 August");
   });
 });
 

@@ -9,5 +9,6 @@ producer gives for the pressure driving it, day by day. `changes` looks for
 sudden changes in it, `change_scoring` sets its alarms against what the crew
 recorded, and `change_models` compares it with models trained on each well's
 past. `water` looks for water building up slowly, and `water_scoring` measures
-what it catches. `figures` draws the README's charts of both.
+what it catches. `alarms` lists the alarms of both checks with what is known
+behind each one, and `figures` draws the README's charts of both.
 """

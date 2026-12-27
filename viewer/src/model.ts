@@ -142,6 +142,8 @@ export interface Route {
   well?: string;
   channel?: string;
   date?: string;
+  /** Whether the date is the one an alarm was raised on. */
+  alarm?: boolean;
   section?: string;
   events?: boolean;
 }
@@ -155,13 +157,17 @@ function partsOf(hash: string): string[] {
   }
 }
 
-/** Reads a link such as #explore/F-15 D/dht/2016-07-10 or #evidence/crew. */
+/** Where the name of a reading stands in a link, this word stands for the alarms. */
+const ALARM = "alarm";
+
+/** Reads a link such as #explore/F-15 D/dht/2016-07-10, #explore/F-15 D/alarm/2015-08-19 or #evidence/crew. */
 export function parseHash(hash: string): Route {
   const parts = partsOf(hash);
   const view = (["overview", "explore", "evidence", "rules"] as View[]).find((v) => v === parts[0]) ?? "overview";
   if (view === "explore") {
-    const [, well, channel, date, flag] = parts;
-    return { view, well, channel, date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined, events: flag === "events" };
+    const [, well, channel, day, flag] = parts;
+    const date = day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined;
+    return channel === ALARM ? { view, well, date, alarm: true } : { view, well, channel, date, events: flag === "events" };
   }
   return parts[1] ? { view, section: parts[1] } : { view };
 }
@@ -169,6 +175,8 @@ export function parseHash(hash: string): Route {
 export function exploreHash(well: string, channel: string, date: string, events = false): string {
   return "#explore/" + well + "/" + channel + "/" + date + (events ? "/events" : "");
 }
+
+export const alarmHash = (well: string, date: string) => exploreHash(well, ALARM, date);
 
 // ---------- theme ----------
 export type Theme = "dark" | "light";

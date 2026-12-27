@@ -1,4 +1,5 @@
-// The Evidence page: four checks of the labels, each against answers that come from somewhere other than the rules.
+// The Evidence page: four tests of the labels, each against answers that come from somewhere other than the rules, and the
+// tests of the alarms for changes in the wells.
 import { $, el, lines, link, square } from "./dom";
 import { exploreHash, formatDate, LABEL, REPO } from "./model";
 
@@ -30,6 +31,17 @@ export const CREW: { well: string; channel: string; date: string; reads: string;
 const ENGINEER: [string, number][] = [
   ["Flags confirmed", 86],
   ["Valid readings with no fault found", 100],
+];
+
+/** Changes of known size added to a copy of the data, with the share of them that raised an alarm. */
+const ADDED: [string, number][] = [
+  ["Productivity falls by half", 80],
+  ["Productivity falls by 30%", 44],
+  ["Productivity doubles", 73],
+  ["Productivity rises by half", 48],
+  ["Water rises by 20% of the liquid", 100],
+  ["Water rises by 10% of the liquid", 80],
+  ["Water rises by 5% of the liquid", 60],
 ];
 
 function bars(rows: [string, number][]): HTMLElement {
@@ -102,7 +114,19 @@ const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElemen
       "The study's author, an offshore oil and gas engineer, judged readings drawn at random from the second round of review. The engineer saw the same evidence as the agents, and wasn't told which readings were flagged.",
       "Most of the flags that weren't confirmed come from Held value.",
     ],
-    more: ["The engineer's check in full", "docs/how-it-works.md#an-engineers-check"],
+    more: ["The engineer's review in full", "docs/how-it-works.md#an-engineers-check"],
+  },
+  {
+    id: "changes",
+    name: "Alarms for changes in the wells",
+    answer: "Most of the large changes added to the data on purpose raised an alarm, and so did about half of the small ones.",
+    chart: () => bars(ADDED),
+    text: [
+      "Changes of a known size were added to copies of the data. The bars show the share that raised an alarm.",
+      "The alarms were also compared with the crew's reports, and with the changes that two AI agents marked in the same readings without seeing the alarms. The crew opened or sealed off part of a well in seven jobs that the check for sudden changes could judge, and it found five of them. The check for water found all three rises that both agents marked.",
+      "About two thirds of the alarms for sudden changes and half of those for water have no other evidence, and most of these sudden changes are probably false alarms. Both checks were designed and tested on the same wells, so their results on another field would probably be worse.",
+    ],
+    more: ["Every alarm and every test", "docs/how-it-works.md#10-detecting-changes-in-well-behaviour"],
   },
 ];
 
@@ -115,8 +139,8 @@ export function renderEvidence(section?: string): void {
       el(
         "header",
         "doc-h",
-        el("h1", null, "Checking the results"),
-        el("p", null, ...lines("The rules were written by studying this data, so the data alone can't show that they are right. Four checks compare their results with answers from other sources.")),
+        el("h1", null, "Testing the results"),
+        el("p", null, ...lines("The rules were written by studying this data, so the data alone can't show that they are right. Four tests compare their results with answers from other sources, and a fifth covers the alarms for changes in the wells.")),
       ),
     );
     for (const t of TESTS) {

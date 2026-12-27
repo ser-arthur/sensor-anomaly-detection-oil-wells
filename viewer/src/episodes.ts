@@ -1,7 +1,7 @@
 // Groups a well's flagged readings into the faults behind them. One dead gauge can flag thousands of readings
 // over several years, and a stopped recording system flags every instrument at once: each is one entry here.
-import { FLAGGED, formatDate, formatNumber, reasonsAt, shutIn, trustAt, valueAt } from "./model";
-import type { Field, Trust, Well } from "./types";
+import { dayOf, FLAGGED, formatDate, formatNumber, reasonsAt, shutIn, trustAt, valueAt } from "./model";
+import type { Field, Job, Trust, Watched, Well } from "./types";
 
 export type Place = "top" | "bottom" | "volumes";
 
@@ -17,7 +17,7 @@ const placeOf = (channel: string): Place =>
   channel === "dp_tubing" ? "bottom" : PLACES.find((p) => p.channels.includes(channel))?.key ?? "volumes";
 
 export type Cause =
-  | "hold" | "dead" | "waiting" | "out" | "stuck" | "cold" | "order" | "hours" | "negative" | "jump" | "shift" | "closing" | "pumped" | "shut";
+  | "hold" | "dead" | "waiting" | "out" | "stuck" | "cold" | "order" | "hours" | "negative" | "jump" | "shift" | "closing" | "pumped" | "shut" | "job";
 
 /** The causes that stand for a gauge before the well has started, or after it has closed for good. Nothing broke. */
 export const OUTSIDE: Cause[] = ["waiting", "closing"];
@@ -68,6 +68,8 @@ export interface Episode {
   readings: number;
   /** The reading and day to open. */
   open: { channel: string; day: number };
+  /** The crew's work, where that is what changed the well. */
+  job?: Job;
 }
 
 /** A stretch of days with one cause in one place, and which readings it reached on each day. */
@@ -233,7 +235,50 @@ export function shutIns(field: Field, well: Well): Episode | null {
   };
 }
 
+/** The crew's work that opened or sealed off part of a well, with each job as one real change. */
+export function jobsOf(field: Field, well: Well): Episode[] {
+  return well.jobs
+    .filter((job) => job.opened)
+    .map((job) => {
+      const { first, last } = job;
+      // It opens on a pressure that a working gauge read that day.
+      const channel = ["dhp", "whp"].find((c) => well.channels[c] && trustAt(field, well, c, first, false) === "valid") ?? "hours";
+      return { cause: "job", place: "all", trust: "valid", channels: [], spells: [[first, last]], from: first, to: last, days: last - first + 1, readings: 0, open: { channel, day: first }, job };
+    });
+}
+
 // ---------- words ----------
+/** Whether a job included one kind of work. */
+export const did = (job: Job, work: string): boolean => job.work.some((x) => x.work === work);
+
+/** The days on which the crew did one kind of work: "on 17 April 2016", "on 3 and 4 December 2014", "from 12 to 14 August 2015". */
+export function when(w: Watched, job: Job, work: string, withYear = true): string {
+  const days = [...new Set(job.work.filter((x) => x.work === work).map((x) => dayOf(w.start, x.date)))].sort((a, b) => a - b);
+  const [first, last] = [days[0], days[days.length - 1]];
+  const month = (d: number) => formatDate(w.start, d, { day: undefined });
+  const short = (d: number) => formatDate(w.start, d, month(first) === month(last) ? { month: undefined, year: undefined } : { year: undefined });
+  const end = formatDate(w.start, last, withYear ? {} : { year: undefined });
+  return first === last ? "on " + end : last - first === 1 ? "on " + short(first) + " and " + end : "from " + short(first) + " to " + end;
+}
+
+/** What the crew did, in one sentence. */
+export function workOf(w: Watched, job: Job): string {
+  const opened = did(job, "perforated");
+  if (did(job, "plug set")) return `The crew set a plug ${when(w, job, "plug set")}, which sealed off part of the well${opened ? ", and opened new holes in another part" : ""}.`;
+  const sealed = did(job, "straddle set") ? `, and sealed them off again ${when(w, job, "straddle set", false)}` : "";
+  return `The crew opened new holes in the wall of the well, into the reservoir, ${when(w, job, "perforated")}${sealed}.`;
+}
+
+/** What a job changed in the well. */
+function changedBy(job: Job): string {
+  const opened = did(job, "perforated");
+  if (did(job, "plug set")) return opened ? "One part sealed off, another opened" : "Part of the well sealed off";
+  return did(job, "straddle set") ? "New holes opened, then sealed again" : "New holes opened";
+}
+
+/** Whether a job raised no alarm, although the check for sudden changes could still judge the well after it. */
+const missed = (w: Well, job: Job): boolean => !w.alarms.some((a) => a.job === job.name) && w.judged.sudden.some(([, to]) => to > job.last);
+
 const NAMES: Record<string, string> = {
   dhp: "downhole pressure",
   dht: "downhole temperature",
@@ -308,11 +353,13 @@ export function tell(field: Field, w: Well, e: Episode): Told {
       ? e.spells.length > 1
         ? `${e.spells.length} times between ${months(w, e.from, e.to).replace(" to ", " and ")}, ${e.days} full days in all`
         : dayCount(e.days).replace(" ", " full ") + " in " + months(w, e.from, e.to)
-      : spread
-        ? dayCount(e.days) + " between " + months(w, e.from, e.to).replace(" to ", " and ")
-        : e.cause === "dead" && toEnd
-          ? "From " + day(w, e.from) + " to the end"
-          : spans(w, e.spells);
+      : e.job
+        ? spans(w, e.spells) + (missed(w, e.job) ? ", no alarm was raised" : "")
+        : spread
+          ? dayCount(e.days) + " between " + months(w, e.from, e.to).replace(" to ", " and ")
+          : e.cause === "dead" && toEnd
+            ? "From " + day(w, e.from) + " to the end"
+            : spans(w, e.spells);
   const one = e.channels.length === 1;
   const v = valueAt(w, e.open.channel, e.open.day);
   const title = (): string => {
@@ -346,6 +393,8 @@ export function tell(field: Field, w: Well, e: Episode): Told {
         return "Cold seawater pumped in";
       case "shut":
         return "Well closed";
+      case "job":
+        return changedBy(e.job!);
     }
   };
   return { title: title(), when };

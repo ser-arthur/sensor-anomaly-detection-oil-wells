@@ -2,6 +2,7 @@
 // wrote at the time.
 import { loadAllWells } from "./data";
 import { el, icon, lines, link, square } from "./dom";
+import { workOf } from "./episodes";
 import { changed, dayOf, FLAGGED, flooded, formatDate, formatNumber, has, isoOf, LABEL, MEANS, pumped, reasonsAt, stopped, trustAt, valueAt } from "./model";
 import type { Field, Well } from "./types";
 import { BESIDE, DOING, inFull, PROOF, WHAT, WHY } from "./words";
@@ -29,11 +30,38 @@ export interface Actions {
 const numeral = (field: Field, channel: string, v: number) => (v === 0 ? "0" : formatNumber(v, field.channels[channel].decimals).replace("-", "−"));
 export const valueText = (field: Field, channel: string, v: number | null) => (v == null ? "No value" : numeral(field, channel, v) + " " + field.channels[channel].unit);
 
-function button(className: string | null, press: (b: HTMLButtonElement) => void, ...inside: Parameters<typeof el>[2][]): HTMLButtonElement {
+export function button(className: string | null, press: (b: HTMLButtonElement) => void, ...inside: Parameters<typeof el>[2][]): HTMLButtonElement {
   const b = el("button", className, ...inside);
   b.type = "button";
   b.onclick = () => press(b);
   return b;
+}
+
+/** The button that copies the address of what is open. */
+export const copyLink = (): HTMLButtonElement =>
+  button(
+    "under",
+    (b) =>
+      navigator.clipboard?.writeText(location.href).then(() => {
+        b.textContent = "Link copied";
+        setTimeout(() => (b.textContent = "Copy a link"), 1600);
+      }),
+    "Copy a link",
+  );
+
+/** The buttons to the fault or alarm before and after the open one. On a phone they stand at the foot of the sheet, under the
+ *  thumb. Beside the chart they stand at the top, where they stay put. */
+export function stepButtons(what: "fault" | "alarm", step: (by: 1 | -1) => (() => void) | undefined, inSheet: boolean): HTMLElement {
+  const steps = el("div", inSheet ? "steps" : "turn");
+  for (const [by, says, key] of [[-1, "Previous", "K"], [1, "Next", "J"]] as const) {
+    const go = step(by);
+    const b = button(null, () => go?.(), by < 0 && icon("back"), says + (inSheet ? " " + what : ""), by > 0 && icon("chev"));
+    b.disabled = !go;
+    b.setAttribute("aria-label", says + " " + what);
+    b.title = says + " " + what + ", key " + key;
+    steps.append(b);
+  }
+  return steps;
 }
 
 /** The date of the reading, which opens the browser's own calendar. */
@@ -58,12 +86,33 @@ function dateBox({ well, channel, day }: Picked, pick: Actions["pick"]): HTMLEle
 }
 
 /** Why a reading that passed on a day the well was closed is right. */
-function realWhy({ field, well, channel, day, events }: Picked): string {
+function realWhy({ field, well, channel, day, events }: Omit<Picked, "over">): string {
   if (pumped(field, well, channel, day, events)) return WHY.pumped_in;
   const all = stopped(field, well, day) === "all";
   const flows = ["volume", "time"].includes(field.channels[channel].kind);
   if (flows) return all ? "The well was closed that day, so nothing flowed and the reading is right." : "The well was closed for part of the day, so less flowed than usual.";
   return (all ? "The well was closed that day." : "The well was closed for part of the day.") + " Pressures and temperatures move when the flow stops, so the reading is right.";
+}
+
+/** The findings to read on a reading, the crew's account first: the ones that set its label, or all of them where none did. */
+function findings({ field, well, channel, day, events }: Omit<Picked, "over">): { code: string; rule: string; text: string }[] {
+  const t = trustAt(field, well, channel, day, events);
+  const found = reasonsAt(field, well, channel, day, events)
+    .filter((code) => field.reasons[code])
+    .map((code) => ({ code, ...field.reasons[code] }));
+  const set = found.filter((r) => r.trust === t);
+  return (set.length ? set : found).sort((a, b) => a.rule[0].localeCompare(b.rule[0]));
+}
+
+/** Why a reading has its label, with what the crew was doing in the well that day. Their work comes first where it explains the reading. */
+export function sayings(picked: Omit<Picked, "over">): string[] {
+  const { field, well, channel, day, events } = picked;
+  const real = changed(field, well, channel, day, events);
+  const why = findings(picked).map((r) => WHY[r.code] ?? r.text);
+  const says = why.length ? why : [real ? realWhy(picked) : MEANS[trustAt(field, well, channel, day, events)]];
+  const job = well.jobs.find((j) => j.opened && day >= j.first && day <= j.last);
+  if (!job) return says;
+  return real ? [workOf(well, job), ...says] : [...says, workOf(well, job)];
 }
 
 /** The two readings to set beside this one: those that a finding on it rests on, then those that move with it when the well changes. */
@@ -119,21 +168,29 @@ function facts({ field, well, channel, day, events, over }: Picked, rules: strin
 /** The day a drilling report covers. Its file is named after the morning that followed. */
 const covers = (report: string) => isoOf(report.match(/(\d{4}_\d\d_\d\d)\.xml$/)![1].replaceAll("_", "-"), -1);
 
+/** A piece of a drilling report, with the day and the time it was written for. */
+export const crewQuote = ({ date, time, text }: { date: string; time: string; text: string }): HTMLElement =>
+  el("div", "quote", "“" + text + "”", el("small", null, "Drilling report, " + formatDate(date, 0) + " at " + time));
+
 /** What the crew wrote about this day or the days close to it, the closest first. */
-function crewsWords({ field, well, day }: Picked): HTMLElement | null {
+export function crewEntries({ field, well, day }: Pick<Picked, "field" | "well" | "day">): { date: string; time: string; text: string }[] {
   const from = (iso: string) => Math.abs(dayOf(well.start, iso) - day);
-  const said = [
+  return [
     ...field.events.filter((e) => e.well === well.name && from(e.date) <= 3),
     ...field.records.filter((r) => r.well === well.name && from(r.date) <= 1),
+    ...well.jobs.filter((job) => job.opened).flatMap((job) => job.work.filter((x) => from(x.date) <= 3)),
   ]
     .map((e) => ({ off: from(e.date), date: covers(e.report), time: e.time, text: e.excerpt }))
     .filter((e, i, all) => all.findIndex((o) => o.date === e.date && o.text === e.text) === i)
     .sort((a, b) => a.off - b.off)
     .slice(0, 3);
+}
+
+function crewsWords(picked: Picked): HTMLElement | null {
+  const said = crewEntries(picked);
   if (!said.length) return null;
   const short = inFull(said.map((e) => e.text).join(" "));
-  const quotes = said.map((e) => el("div", "quote", "“" + e.text + "”", el("small", null, "Drilling report, " + formatDate(e.date, 0) + " at " + e.time)));
-  return el("div", null, ...quotes, short && el("p", "in-full", short));
+  return el("div", null, ...said.map(crewQuote), short && el("p", "in-full", short));
 }
 
 /** A value for a list, with the square of its label where it is flagged. */
@@ -164,7 +221,7 @@ async function otherWells(box: HTMLElement, { field, well, channel, day, events 
   box.replaceChildren(...rows);
 }
 
-function fold(name: string, inside: HTMLElement, open: boolean): HTMLDetailsElement {
+export function fold(name: string, inside: HTMLElement, open: boolean): HTMLDetailsElement {
   const d = el("details", null, el("summary", null, name, icon("chev")), inside);
   d.open = open;
   return d;
@@ -181,10 +238,6 @@ export function readingOf(picked: Picked, can: Actions, inSheet: boolean): Node[
   const t = trustAt(field, well, channel, day, events);
   const real = changed(field, well, channel, day, events);
   const codes = reasonsAt(field, well, channel, day, events);
-  // A reading keeps every finding on it. The ones that set its label are the ones to read, the crew's account first.
-  const found = codes.filter((c) => field.reasons[c]).map((code) => ({ code, ...field.reasons[code] }));
-  const set = found.filter((r) => r.trust === t);
-  const why = (set.length ? set : found).sort((a, b) => a.rule[0].localeCompare(b.rule[0]));
 
   const value = el("div", "val", v == null ? "No value" : numeral(field, channel, v), v != null && el("small", null, meta.unit));
   const verdict = el("div", "verdict", v != null && square(real ? "change" : t), real ? "Valid, a real change" : LABEL[t]);
@@ -197,10 +250,10 @@ export function readingOf(picked: Picked, can: Actions, inSheet: boolean): Node[
     !inSheet && el("p", "what", WHAT[channel]),
     dateBox(picked, can.pick),
     el("div", "now", value, verdict),
-    ...(why.length ? why.map((r) => WHY[r.code] ?? r.text) : [real ? realWhy(picked) : MEANS[t]]).map((says) => el("p", "why", ...lines(says))),
+    ...sayings(picked).map((text) => el("p", "why", ...lines(text))),
     table,
     table && dayBefore(picked, codes),
-    facts(picked, [...new Set(why.map((r) => r.rule))]),
+    facts(picked, [...new Set(findings(picked).map((r) => r.rule))]),
   );
 
   const words = crewsWords(picked);
@@ -212,23 +265,9 @@ export function readingOf(picked: Picked, can: Actions, inSheet: boolean): Node[
   });
   body.append(el("div", "more-of", words && fold("What the crew wrote", words, true), fold("Every reading on " + well.name + " that day", sameDay(picked, can.pick), false), outside));
 
-  const copy = (b: HTMLButtonElement) =>
-    navigator.clipboard?.writeText(location.href).then(() => {
-      b.textContent = "Link copied";
-      setTimeout(() => (b.textContent = "Copy a link"), 1600);
-    });
-  body.append(el("p", "acts", button("under", copy, "Copy a link"), button("under", can.save, "Save the chart")));
+  body.append(el("p", "acts", copyLink(), button("under", can.save, "Save the chart")));
 
-  // On a phone these stand at the foot of the sheet, under the thumb. Beside the chart they stand at the top, where they stay put.
-  const steps = el("div", inSheet ? "steps" : "turn");
-  for (const [by, says, key] of [[-1, "Previous", "K"], [1, "Next", "J"]] as const) {
-    const go = can.step(by);
-    const b = button(null, () => go?.(), by < 0 && icon("back"), says + (inSheet ? " fault" : ""), by > 0 && icon("chev"));
-    b.disabled = !go;
-    b.setAttribute("aria-label", says + " fault");
-    b.title = says + " fault, key " + key;
-    steps.append(b);
-  }
+  const steps = stepButtons("fault", can.step, inSheet);
   if (!inSheet) return [el("div", "side-h", button("back", can.close, icon("back"), "Back to the list"), steps), body];
   const shut = button("tool", can.close, icon("close"));
   shut.setAttribute("aria-label", "Close the reading");

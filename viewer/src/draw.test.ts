@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { atDay, C, changeMarks, dayAt, strip, ticks, wellRow, type Scale } from "./draw";
-import { dayOf } from "./model";
-import { drawing, field } from "./testdata";
+import { atDay, C, changeMarks, dayAt, indexTop, strip, ticks, tickText, wellRow, type Scale } from "./draw";
+import { dayOf, niceStep } from "./model";
+import { drawing, field, wells } from "./testdata";
 import type { Trust } from "./types";
 
 const over = (days: number, width: number): Scale => ({ lo: 0, hi: days - 1, x0: 0, x1: width });
@@ -36,15 +36,52 @@ describe("the labels on a time axis", () => {
         for (const start of ["2009-12-20", "2012-02-10", "2014-06-16"]) {
           const scale = over(days, width);
           const all = ticks(start, scale);
-          const at = all.map(([day]) => atDay(scale, day));
           const where = `${start}, ${days} days, ${width}px`;
           expect(all.some(([, text]) => /\d{4}$/.test(text)), where).toBe(true);
-          expect(at.slice(1).every((x, i) => x - at[i] >= 44), where).toBe(true);
+          // Where each label starts and ends, at seven pixels a character and kept inside the left edge.
+          const places = all.map(([day, text]) => {
+            const x = Math.max(atDay(scale, day), text.length * 3.5);
+            return [x - text.length * 3.5, x + text.length * 3.5];
+          });
+          expect(places.slice(1).every(([from], i) => from - places[i][1] >= 10 - 1e-9), where).toBe(true);
           checked++;
         }
       }
     }
     expect(checked).toBe(120);
+  });
+});
+
+describe("the values on an axis", () => {
+  it("have as many decimals as their step needs", () => {
+    const cases: [number, number, string][] = [[150, 50, "150"], [2.5, 0.5, "2.5"], [1, 0.5, "1.0"], [0.25, 0.05, "0.25"], [0, 0.5, "0"], [1500, 500, "1,500"]];
+    expect(cases).toHaveLength(6);
+    for (const [value, step, text] of cases) expect(tickText(value, step)).toBe(text);
+  });
+
+  it("are all different, whatever the size of the readings", () => {
+    let checked = 0;
+    for (let largest = 0.02; largest < 5000; largest *= 1.07) {
+      const step = niceStep(largest, 4);
+      const texts = Array.from({ length: Math.floor(largest / step) + 1 }, (_, i) => tickText(i * step, step));
+      expect(new Set(texts).size, String(largest)).toBe(texts.length);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(150);
+  });
+});
+
+describe("the axis of a productivity index", () => {
+  it("ends at the largest value, unless a few days run far above the rest", () => {
+    const steady = Array.from({ length: 200 }, (_, i) => 80 + (i % 20));
+    expect(indexTop(steady)).toBe(99);
+    expect(indexTop([...steady, 900, 1200])).toBeCloseTo(1.25 * 99);
+  });
+
+  it("leaves nearly all of each well's record on the chart", () => {
+    const own = wells.filter((w) => w.channels.index).map((w) => w.channels.index.v.filter((v) => v != null));
+    expect(own).toHaveLength(5);
+    for (const values of own) expect(values.filter((v) => v <= indexTop(values)).length / values.length).toBeGreaterThan(0.97);
   });
 });
 

@@ -1,14 +1,15 @@
 // One well's page: its record as a stack of strips on one time axis, the open reading drawn over them, and beside it
 // the faults and real changes that were found, or the reading that was picked.
+import { about, alarmEntry, alarmOn, alarmPanel, alarmsOf, backed, CHECKS, daysAround, drawAlarm, drawRings, FOLLOWS, headOf, KEY, mark, NAME, produces, titleOf, unjudged, VERDICT, type AlarmActions } from "./alarms";
 import { loadWell } from "./data";
-import { atDay, C, changeMarks, dayAt, FONT, line, setup, strip, ticks, type Drawn, type Scale } from "./draw";
+import { atDay, C, changeMarks, dayAt, FONT, line, ring, setup, strip, ticks, type Drawn, type Scale } from "./draw";
 import { $, el, icon, lines, paper, phone, square } from "./dom";
-import { CALCULATED, episodes, OUTSIDE, PLACES, shutIns, tell, type Episode } from "./episodes";
-import { changed, clamp, dayOf, exploreHash, formatDate, has, isoOf, LABEL, MEANS, pumped, SEVERITY, stopped, trustAt, valueAt, type Route } from "./model";
+import { CALCULATED, episodes, jobsOf, OUTSIDE, PLACES, shutIns, tell, type Episode } from "./episodes";
+import { alarmHash, changed, clamp, dayOf, exploreHash, formatDate, has, isoOf, LABEL, MEANS, pumped, SEVERITY, stopped, trustAt, valueAt, type Route } from "./model";
 import { savePicture } from "./picture";
 import { readingOf, valueText, type Actions } from "./reading";
 import { bindSheet, closeSheet, openSheet, sheeted, sheetHeight } from "./sheet";
-import type { Field, Trust, Well } from "./types";
+import type { Alarm, Check, Field, Trust, Well } from "./types";
 import { HERE, SAID, WHAT } from "./words";
 
 /** The reading each well opens on: the one its sentence is about. */
@@ -28,9 +29,11 @@ const ENDS = [
 ];
 /** How many faults the list shows before it is opened. */
 const FIRST = 3;
+/** The two lists beside the chart: what is wrong with the readings, and what happened to the well. */
+const LISTS = { faults: "Faults", changes: "Changes in the well" };
 
-/** What is on screen: the reading, the picked day, the stretch of days, and what has been opened. */
-const S = { well: "F-12", ch: "dhp", day: null as number | null, lo: 0, hi: 0, events: false, folds: new Set<Fold>(), all: false };
+/** What is on screen: the reading, the picked day or alarm, the stretch of days, and what has been opened. */
+const S = { well: "F-12", ch: "dhp", day: null as number | null, alarm: null as Alarm | null, lo: 0, hi: 0, events: false, folds: new Set<Fold>(), list: "faults" as keyof typeof LISTS, all: false };
 
 let F: Field;
 let W: Well | null = null;
@@ -55,7 +58,7 @@ function named(fold: Fold, w: Well): string {
 
 // ---------- layout ----------
 interface Row {
-  kind: "shut" | "place" | "track" | "fold";
+  kind: "shut" | "place" | "track" | "fold" | "check";
   text: string;
   /** What a heading means, after its name. */
   means?: string;
@@ -64,6 +67,7 @@ interface Row {
   ch?: string;
   fold?: Fold;
   channels?: string[];
+  check?: Check;
 }
 
 let rows: Row[] = [];
@@ -84,8 +88,20 @@ function layout(w: Well): void {
   chart = small ? { top: 46, height: 196 } : { top: 32, height: 248 };
   ruler = small ? chart.top + chart.height + 17 : 17;
   let y = chart.top + chart.height + (small ? 40 : 20);
-  rows = [{ kind: "shut", text: "Well closed", y, h: rowH }];
-  y += rowH + (small ? 4 : 10);
+  rows = [];
+  const checked = produces(w);
+  if (checked) {
+    rows.push({ kind: "place", text: LISTS.changes, y, h: 28 });
+    // On a phone the key to the circles has a line of its own.
+    y += small && w.alarms.length ? 50 : 28;
+  }
+  rows.push({ kind: "shut", text: "Well closed", y, h: rowH });
+  y += rowH;
+  for (const check of checked ? CHECKS : []) {
+    rows.push({ kind: "check", text: NAME[check], y, h: rowH, ch: FOLLOWS[check], check });
+    y += rowH;
+  }
+  y += small ? 4 : checked ? 12 : 10;
   const track = (ch: string) => {
     rows.push({ kind: "track", text: HERE[ch] ?? label(ch), y, h: rowH, ch });
     y += rowH;
@@ -115,7 +131,33 @@ function layout(w: Well): void {
 
 const mid = (r: Row) => (phone() ? r.y + 33 : r.y + r.h / 2);
 /** Whether a row has a strip of its own. A closed group shows the worst of its readings, but for the calculated ones, which repeat the faults above them. */
-const striped = (r: Row) => r.kind === "shut" || r.kind === "track" || (r.kind === "fold" && r.fold !== "calculated" && !S.folds.has(r.fold!));
+const striped = (r: Row) => ["shut", "track", "check"].includes(r.kind) || (r.kind === "fold" && r.fold !== "calculated" && !S.folds.has(r.fold!));
+
+/** Whether a row holds the key to the circles. */
+const keyed = (r: Row) => r.text === LISTS.changes && W!.alarms.length > 0;
+
+/** A line down the record at one place, through the chart and the strips, and clear of the words between them. */
+function lineDown(g: CanvasRenderingContext2D, x: number): void {
+  g.beginPath();
+  if (phone()) {
+    // The names stand over their strips here, so the line shows only where the strips are.
+    g.moveTo(x, chart.top);
+    g.lineTo(x, chart.top + chart.height);
+    for (const r of rows.filter(striped)) {
+      g.moveTo(x, mid(r) - 9);
+      g.lineTo(x, mid(r) + 9);
+    }
+  } else {
+    const key = rows.find(keyed);
+    g.moveTo(x, 26);
+    if (key) {
+      g.lineTo(x, key.y + 3);
+      g.moveTo(x, key.y + key.h - 3);
+    }
+    g.lineTo(x, height);
+  }
+  g.stroke();
+}
 
 /** The days the well was closed from start to end. A stop of a few hours shows only on the chart above. */
 function shutRow(g: CanvasRenderingContext2D, y: number): void {
@@ -123,6 +165,31 @@ function shutRow(g: CanvasRenderingContext2D, y: number): void {
   const [from, to] = [Math.max(scale.x0, atDay(scale, 0)), Math.min(scale.x1, atDay(scale, W!.days))];
   g.fillRect(from, Math.round(y) - 0.5, to - from, 1);
   changeMarks(g, scale, CHANGES.find((e) => e.cause === "shut")?.spells ?? [], y - 4, 8);
+}
+
+/** The days on which a check could tell whether the well had changed, as a thin line, and a circle for each alarm. */
+function checkRow(g: CanvasRenderingContext2D, { check }: Row, y: number): void {
+  g.fillStyle = C["t-valid"];
+  let end = -1e9;
+  for (const [from, to] of W!.judged[check!]) {
+    if (to < S.lo || from > S.hi) continue;
+    // A gap too narrow to see is closed.
+    const x = Math.max(scale.x0, atDay(scale, from));
+    const start = x - end < 4 ? end : x;
+    end = Math.min(scale.x1, atDay(scale, to + 1));
+    g.fillRect(start, y - 0.75, Math.max(1, end - start), 1.5);
+  }
+  const none = unjudged(F, W!, check!);
+  if (none) {
+    g.font = `13px ${FONT}`;
+    g.textAlign = "left";
+    g.textBaseline = "middle";
+    g.fillStyle = C["ink-3"];
+    const x = Math.max(scale.x0, atDay(scale, none.from) + (none.from ? 12 : 0));
+    const says = none.says.find((text) => x + g.measureText(text).width < scale.x1);
+    if (says) g.fillText(says, x, y + 0.5);
+  }
+  for (const a of alarmsOf(W!, check!)) if (a.raised >= S.lo && a.raised <= S.hi) ring(g, atDay(scale, a.raised + 0.5), y, backed(a));
 }
 
 // ---------- drawing ----------
@@ -142,26 +209,24 @@ function draw(): void {
     const x = Math.round(atDay(scale, d)) + 0.5;
     g.strokeStyle = C.hair;
     g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(x, small ? chart.top : 26);
-    g.lineTo(x, small ? chart.top + chart.height : height);
-    if (small) {
-      for (const r of rows.filter(striped)) {
-        g.moveTo(x, mid(r) - 9);
-        g.lineTo(x, mid(r) + 9);
-      }
-    }
-    g.stroke();
+    lineDown(g, x);
     g.fillStyle = C["ink-3"];
     g.textAlign = "center";
     const half = g.measureText(text).width / 2;
     const at = Math.max(half, x);
     if (!date || at + half < date.from - 16 || at - half > date.to + 16) g.fillText(text, at, ruler);
   }
-  drawn = line(g, F, w, S.ch, scale, S.events, { ...chart, labels: small ? "right" : "left", unit: !small, lw: 1.5, change: (d) => real(S.ch, d) });
+  const head = headOf(S.alarm);
+  drawn = line(g, F, w, S.ch, scale, S.events, { top: chart.top + head, height: chart.height - head, labels: small ? "right" : "left", unit: !small && F.channels[S.ch].kind !== "index", lw: S.alarm ? 1.25 : 1.5, quiet: !!S.alarm, change: S.alarm ? undefined : (d) => real(S.ch, d) });
+  if (S.alarm) drawAlarm(g, F, w, S.alarm, scale, drawn, chart);
+  drawRings(g, w, S.ch, scale, drawn, S.alarm);
   for (const r of rows.filter(striped)) {
     if (r.kind === "shut") {
       shutRow(g, mid(r));
+      continue;
+    }
+    if (r.kind === "check") {
+      checkRow(g, r, mid(r));
       continue;
     }
     const worst = (d: number): Trust => {
@@ -209,6 +274,7 @@ function crewMarks(g: CanvasRenderingContext2D): void {
 }
 
 function names(): void {
+  const w = W!;
   const box = $("names");
   box.textContent = "";
   const small = phone();
@@ -221,10 +287,16 @@ function names(): void {
   box.append(title, means);
   for (const r of rows) {
     const y = small && r.kind !== "place" ? r.y + 13 : r.y + r.h / 2;
-    if (r.kind === "place" || r.kind === "shut") {
-      const p = el("span", r.kind, r.text, r.means && el("small", null, r.means));
+    // A check that had nothing to go by on this well has no reading to open.
+    if (r.kind === "place" || r.kind === "shut" || (r.check && !w.judged[r.check].length)) {
+      const p = el("span", r.kind === "place" ? "place" : "shut", r.text, r.means && el("small", null, r.means));
       p.style.cssText = `top:${y}px;left:0`;
       box.append(p);
+      if (keyed(r)) {
+        const key = el("span", "rings", el("span", "ring full"), KEY.full, el("span", "ring"), KEY.hollow);
+        key.style.cssText = small ? `top:${y + 23}px;left:0` : `top:${y}px;left:${COLUMN}px`;
+        box.append(key);
+      }
       continue;
     }
     const b = el("button", r.kind === "fold" ? "fold" : null, r.text);
@@ -249,15 +321,18 @@ function names(): void {
       };
     } else {
       b.title = WHAT[r.ch!];
-      b.setAttribute("aria-label", label(r.ch!));
+      if (r.kind === "track") b.setAttribute("aria-label", label(r.ch!));
       b.setAttribute("aria-pressed", String(r.ch === S.ch));
-      b.onclick = () => pick(r.ch!, S.day);
+      b.onclick = () => {
+        if (r.check) S.list = "changes";
+        pick(r.ch!, S.day);
+      };
     }
     box.append(b);
   }
 }
 
-let hover: { x: number; day: number; ch: string } | null = null;
+let hover: { x: number; day: number; ch: string; alarm: Alarm | null } | null = null;
 let drag: { from: number; to: number } | null = null;
 /** The entry of the list under the pointer, whose days are picked out on the record. */
 let peek: Episode | null = null;
@@ -287,17 +362,7 @@ function over(): void {
     g.strokeStyle = colour;
     g.lineWidth = 1;
     g.setLineDash(dash);
-    g.beginPath();
-    g.moveTo(x, top);
-    g.lineTo(x, small ? chart.top + chart.height : height);
-    // On a phone the names stand over their strips, so the line shows only where the strips are.
-    if (small) {
-      for (const r of rows.filter(striped)) {
-        g.moveTo(x, mid(r) - 9);
-        g.lineTo(x, mid(r) + 9);
-      }
-    }
-    g.stroke();
+    lineDown(g, x);
     g.setLineDash([]);
   };
   if (peek) {
@@ -322,7 +387,8 @@ function over(): void {
     g.textBaseline = "alphabetic";
     g.font = `500 13px ${FONT}`;
     g.fillText(date.text, date.at, ruler);
-    dot(S.day!);
+    // An alarm has a circle of its own, at the level that raised it.
+    if (!S.alarm) dot(S.day!);
   }
   if (drag) {
     const a = Math.min(drag.from, drag.to);
@@ -333,7 +399,12 @@ function over(): void {
     g.globalAlpha = 1;
   } else if (hover) {
     upright(hover.day, C["ink-3"], [2, 3]);
-    if (hover.ch === S.ch) dot(hover.day);
+    if (hover.alarm) {
+      const a = hover.alarm;
+      const x = atDay(scale, a.raised + 0.5);
+      ring(g, x, mid(rows.find((r) => r.check === a.check)!), backed(a), 5.5);
+      if (FOLLOWS[a.check] === S.ch && drawn) ring(g, x, drawn.Y(a.level), backed(a), 5.5);
+    } else if (hover.ch === S.ch) dot(hover.day);
   }
 }
 
@@ -344,13 +415,14 @@ function tip(y: number): void {
     return;
   }
   const w = W!;
+  const a = hover.alarm;
   const t = trust(hover.ch, hover.day);
   const change = real(hover.ch, hover.day);
   const what = sea(hover.ch, hover.day) ? "Seawater pumped in" : stopped(F, w, hover.day) === "all" ? "Well closed" : "Closed for part of the day";
   box.replaceChildren(
     el("small", null, formatDate(w.start, hover.day)),
-    label(hover.ch),
-    el("b", null, valueText(F, hover.ch, valueAt(w, hover.ch, hover.day)), square(change ? "change" : t), change ? what : LABEL[t]),
+    a ? titleOf(a) : label(hover.ch),
+    a ? el("b", null, mark(a), VERDICT[a.behind]) : el("b", null, valueText(F, hover.ch, valueAt(w, hover.ch, hover.day)), square(change ? "change" : t), change ? what : LABEL[t]),
   );
   const crew = S.events ? crewDays().filter((e) => Math.abs(e.day - hover!.day) * (scale.x1 - scale.x0) < 6 * (S.hi - S.lo)) : [];
   if (crew.length && y < chart.top + chart.height) box.append(el("small", null, crew[0].name + ", " + formatDate(w.start, crew[0].day)));
@@ -418,9 +490,10 @@ let from: number | null = null;
 
 function side(): void {
   const open = S.day != null;
-  $("side").replaceChildren(...(open && !sheeted() ? reading() : list()));
+  const inside = () => (S.alarm ? alarmPanel(W!, S.alarm, ALARMS, sheeted()) : reading());
+  $("side").replaceChildren(...(open && !sheeted() ? inside() : list()));
   if (open && sheeted()) {
-    $("sheet-in").replaceChildren(...reading());
+    $("sheet-in").replaceChildren(...inside());
     openSheet();
   } else closeSheet();
 }
@@ -434,8 +507,9 @@ function reading(): Node[] {
 
 function close(): void {
   S.day = null;
+  S.alarm = null;
   update();
-  over();
+  draw();
   if (from != null) scrollTo({ top: from });
   from = null;
 }
@@ -474,10 +548,27 @@ function entry(e: Episode): HTMLButtonElement {
 }
 
 function list(): Node[] {
+  const names = (Object.keys(LISTS) as (keyof typeof LISTS)[]).map((key) => {
+    const b = el("button", null, LISTS[key]);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(S.list === key));
+    b.onclick = () => {
+      S.list = key;
+      side();
+    };
+    return b;
+  });
+  const head = el("div", "lists", ...names);
+  head.setAttribute("role", "group");
+  head.setAttribute("aria-label", "What to list");
+  return [head, ...(S.list === "faults" ? faultList() : changeList())];
+}
+
+function faultList(): Node[] {
   const shown = S.all || FAULTS.length === FIRST + 1 ? FAULTS : FAULTS.slice(0, FIRST);
-  const out: Node[] = [el("h2", null, "Faults", FAULTS.length > 1 && el("small", null, "largest first")), el("div", "found", ...shown.map(entry))];
+  const out: Node[] = [el("div", "found", ...shown.map(entry))];
   if (FAULTS.length > shown.length) {
-    const more = el("button", "more under", "Show all " + FAULTS.length + " faults");
+    const more = el("button", "more under", "Show " + (FAULTS.length - shown.length) + " smaller faults");
     more.type = "button";
     more.onclick = () => {
       S.all = true;
@@ -485,7 +576,6 @@ function list(): Node[] {
     };
     out.push(more);
   }
-  if (CHANGES.length) out.push(el("h2", null, "Real changes"), el("div", "found", ...CHANGES.map(entry)));
   if (ENDINGS.length) out.push(el("h2", null, "Outside its working life"), el("div", "found", ...ENDINGS.map(entry)));
   if (crewDays().length) {
     const use = el("button", "switch", el("span", null, "Include the crew's reports", el("small", null, "Uses their daily notes to label more readings.")), el("i"));
@@ -495,6 +585,18 @@ function list(): Node[] {
     use.onclick = toggleEvents;
     out.push(use);
   }
+  return out;
+}
+
+function changeList(): Node[] {
+  const w = W!;
+  const open = (a: Alarm) => () => {
+    if (sheeted()) from = scrollY;
+    openAlarm(a);
+  };
+  const out: Node[] = [el("p", "about", ...lines(about(F, w)))];
+  if (w.alarms.length) out.push(el("div", "found", ...w.alarms.map((a) => alarmEntry(w, a, open(a)))));
+  if (CHANGES.length) out.push(el("h2", null, "Known changes"), el("div", "found", ...CHANGES.map(entry)));
   return out;
 }
 
@@ -520,12 +622,13 @@ function keyOf(): void {
 // ---------- changing what is shown ----------
 function openFold(): void {
   const g = groupOf(S.ch);
-  if (g) S.folds.add(g.key);
+  // The reading that the water check follows has a row of its own, so its group stays closed.
+  if (g && !(S.list === "changes" && CHECKS.some((c) => FOLLOWS[c] === S.ch))) S.folds.add(g.key);
 }
 
 function writeHash(): void {
   const w = W!;
-  const hash = S.day == null ? "#explore/" + w.name : exploreHash(w.name, S.ch, isoOf(w.start, S.day), S.events);
+  const hash = S.day == null ? "#explore/" + w.name : S.alarm ? alarmHash(w.name, isoOf(w.start, S.day)) : exploreHash(w.name, S.ch, isoOf(w.start, S.day), S.events);
   try {
     history.replaceState(null, "", hash);
   } catch {
@@ -542,6 +645,7 @@ function update(): void {
 function pick(ch: string, day: number | null): void {
   const w = W!;
   S.ch = ch;
+  S.alarm = null;
   openFold();
   if (day != null) {
     S.day = clamp(day, 0, w.days - 1);
@@ -552,8 +656,20 @@ function pick(ch: string, day: number | null): void {
   reveal();
 }
 
+function openAlarm(a: Alarm): void {
+  S.alarm = a;
+  S.ch = FOLLOWS[a.check];
+  S.day = a.raised;
+  S.list = "changes";
+  update();
+  show(...daysAround(W!, a));
+  reveal();
+}
+
 /** Opens one fault at a day, with the window on it. */
 function go(e: Episode, day: number): void {
+  S.alarm = null;
+  S.list = e.trust === "valid" ? "changes" : "faults";
   S.ch = e.open.channel;
   S.day = day;
   openFold();
@@ -574,7 +690,7 @@ function find(): void {
   const shut = shutIns(F, W!);
   FAULTS = all.filter((e) => e.trust !== "valid" && !OUTSIDE.includes(e.cause));
   ENDINGS = all.filter((e) => OUTSIDE.includes(e.cause)).sort((a, b) => a.from - b.from);
-  CHANGES = [...all.filter((e) => e.trust === "valid"), ...(shut ? [shut] : [])];
+  CHANGES = [...jobsOf(F, W!), ...all.filter((e) => e.trust === "valid"), ...(shut ? [shut] : [])];
 }
 
 /** The next stretch of flagged days, in the order they happened. */
@@ -630,9 +746,15 @@ export async function openWells(field: Field, route: Route): Promise<void> {
   }
   if (route.channel && w.channels[route.channel]) S.ch = route.channel;
   S.day = route.date ? clamp(dayOf(w.start, route.date), 0, w.days - 1) : null;
+  S.alarm = (route.alarm && route.date && alarmOn(w, route.date)) || null;
+  if (S.alarm) {
+    S.ch = FOLLOWS[S.alarm.check];
+    S.list = "changes";
+  } else if (route.alarm) S.day = null;
   from = null;
   openFold();
-  if (S.day != null) {
+  if (S.alarm) [S.lo, S.hi] = daysAround(w, S.alarm);
+  else if (S.day != null) {
     const d = S.day;
     const e = [...FAULTS, ...ENDINGS].find((x) => x.channels.includes(S.ch) && x.spells.some(([a, b]) => d >= a && d <= b));
     [S.lo, S.hi] = e ? windowOf(e, d) : around(d, 182);
@@ -660,20 +782,46 @@ const ACTIONS: Actions = {
     const to = nextFault(by);
     return to && (() => go(to.e, to.day));
   },
-  save: () => savePicture(F, W!, S.ch, [S.lo, S.hi], S.events),
+  save: () => savePicture(F, W!, S.ch, [S.lo, S.hi], S.events, S.alarm),
+};
+
+const ALARMS: AlarmActions = {
+  close,
+  step: (by) => {
+    const to = W!.alarms[W!.alarms.indexOf(S.alarm!) + by];
+    return to && (() => openAlarm(to));
+  },
+  save: ACTIONS.save,
 };
 
 // ---------- pointer and keys ----------
-function hit(ev: PointerEvent | MouseEvent): { x: number; y: number; day: number; ch: string | null } {
+function hit(ev: PointerEvent): { x: number; y: number; day: number; ch: string | null; alarm: Alarm | null } {
   const box = $("over").getBoundingClientRect();
   const x = ev.clientX - box.left;
   const y = ev.clientY - box.top;
-  const r = rows.find((r) => ["shut", "track"].includes(r.kind) && y >= r.y && y < r.y + r.h);
+  const r = rows.find((r) => striped(r) && r.kind !== "fold" && y >= r.y && y < r.y + r.h);
   const day = dayAt(scale, clamp(x, scale.x0, scale.x1 - 1));
+  const alarm = ringAt(x, y, r?.check, ev.pointerType === "mouse" ? 9 : 22);
+  if (alarm) return { x, y, day: alarm.raised, ch: FOLLOWS[alarm.check], alarm };
   // The row of closed days belongs to the whole well, so it tells what the open reading did that day.
-  if (r?.kind === "shut") return { x, y, day: nearest(day, (d) => !!stopped(F, W!, d)), ch: S.ch };
-  const ch = y <= chart.top + chart.height + 6 ? S.ch : (r?.ch ?? null);
-  return { x, y, day: ch ? nearest(day, (d) => ["failed", "suspect", "from_failed_input"].includes(trust(ch, d))) : day, ch };
+  if (r?.kind === "shut") return { x, y, day: nearest(day, (d) => !!stopped(F, W!, d)), ch: S.ch, alarm };
+  const ch = y <= chart.top + chart.height + 6 ? S.ch : r?.ch && W!.channels[r.ch] ? r.ch : null;
+  return { x, y, day: ch ? nearest(day, (d) => ["failed", "suspect", "from_failed_input"].includes(trust(ch, d))) : day, ch, alarm };
+}
+
+/** The alarm whose circle is under the pointer, on the row of its check or on the chart, within `reach` pixels. */
+function ringAt(x: number, y: number, check: Check | undefined, reach: number): Alarm | null {
+  let found: Alarm | null = null;
+  let least = reach;
+  for (const a of W!.alarms) {
+    if (a.raised < S.lo || a.raised > S.hi) continue;
+    const near = check ? a.check === check : FOLLOWS[a.check] === S.ch && !!drawn && Math.abs(drawn.Y(a.level) - y) <= reach;
+    const off = Math.abs(atDay(scale, a.raised + 0.5) - x);
+    if (!near || off > least) continue;
+    least = off;
+    found = a;
+  }
+  return found;
 }
 
 /** The day that a pointer on or beside a narrow mark is meant for: the closest one, within a few pixels, that has the mark. */
@@ -693,7 +841,7 @@ export function bindWells(): void {
     if (down != null && ev.pointerType === "mouse" && Math.abs(h.x - down) > 6) {
       drag = { from: down, to: clamp(h.x, scale.x0, scale.x1) };
       hover = null;
-    } else if (ev.pointerType === "mouse" && h.x >= scale.x0 && h.ch) hover = { x: h.x, day: h.day, ch: h.ch };
+    } else if (ev.pointerType === "mouse" && h.x >= scale.x0 && h.ch) hover = { x: h.x, day: h.day, ch: h.ch, alarm: h.alarm };
     else hover = null;
     over();
     tip(h.y);
@@ -725,9 +873,12 @@ export function bindWells(): void {
       return;
     }
     down = null;
-    if (h.ch && h.x >= scale.x0) pick(h.ch, h.day);
+    if (h.alarm) openAlarm(h.alarm);
+    else if (h.ch && h.x >= scale.x0) pick(h.ch, h.day);
   });
   canvas.addEventListener("dblclick", () => W && show(0, W.days - 1));
+  // A browser gives a finger's tap to the closest thing that takes a click, which would be the name above a strip.
+  canvas.addEventListener("click", () => {});
   document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
     b.onclick = () => {
       if (!W) return;
@@ -741,10 +892,8 @@ export function bindWells(): void {
     if (document.documentElement.dataset.page !== "explore") return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((ev.target as HTMLElement).tagName)) return;
     const k = ev.key.toLowerCase();
-    if (k === "j" || k === "k") {
-      const to = nextFault(k === "j" ? 1 : -1);
-      if (to) go(to.e, to.day);
-    } else if (k === "e") toggleEvents();
+    if (k === "j" || k === "k") (S.alarm ? ALARMS : ACTIONS).step(k === "j" ? 1 : -1)?.();
+    else if (k === "e") toggleEvents();
     else if (k === "escape" && S.day != null) close();
     else if ((k === "arrowright" || k === "arrowleft") && S.day != null) {
       ev.preventDefault();
