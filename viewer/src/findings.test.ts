@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { showsOf } from "./alarms";
+import { FOLLOWS, showsOf } from "./alarms";
 import { alarmsAround, cut, findAll, findingOf, FIRST, longestOf, PARTS, SIGN, verdict, type Found } from "./findings";
 import { OUTSIDE } from "./episodes";
 import { FLAGGED, isoOf, trustAt } from "./model";
@@ -158,18 +158,22 @@ describe("the alarms named on a day that belongs to no finding", () => {
     expect([around("F-11", "hours", "2015-07-02"), around("F-5", "wi", "2010-06-01")]).toEqual([[], []]);
   });
 
-  it("take in every alarm on its own day, on each of the readings that show it", () => {
+  it("take in every alarm on its own day, whichever reading is open", () => {
     let checked = 0;
     for (const w of wells) {
       for (const a of w.alarms) {
-        for (const channel of showsOf(a)) {
+        for (const channel of w.order) {
           expect(alarmsAround(w, channel, a.raised), `${w.name} ${channel}`).toContain(a);
+          const shown = [FOLLOWS[a.check], ...showsOf(a)].includes(channel);
+          for (const day of [a.raised - 1, a.raised + 1]) expect(alarmsAround(w, channel, day).includes(a) && !shown, `${w.name} ${channel}`).toBe(false);
           expect(alarmsAround(w, channel, a.last + 1)).not.toContain(a);
           checked++;
         }
       }
+      // The page of a day has room for one, and no well has two on the same day.
+      expect(new Set(w.alarms.map((a) => a.raised)).size, w.name).toBe(w.alarms.length);
     }
-    expect(checked).toBe(75);
+    expect(checked).toBeGreaterThan(300);
   });
 });
 

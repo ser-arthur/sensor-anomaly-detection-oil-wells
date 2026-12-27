@@ -1319,7 +1319,7 @@ def test_the_pages_name_as_many_checks_and_agents_as_there_are():
             found = re.findall(rf"(\w+) {what}", page)
             assert set(found) <= {count}, (name, what, found)
             named += len(found)
-    assert named == 12
+    assert named == 13
 
 
 def test_the_app_counts_what_it_holds():

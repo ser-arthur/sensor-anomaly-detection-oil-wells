@@ -292,7 +292,7 @@ function work(on: Records, job: Job, can: PanelActions): Pick<Filled, "says" | "
         [before, after].map((days) => ({ from: days[0], to: days[days.length - 1], flowing: days.length })),
         channels.map((channel) => ({ channel, values: [before, after].map((days) => middle(channel, days)) })),
       ),
-      raised.length > 0 && el("section", "found", el("h3", null, raised.length > 1 ? "Alarms that followed" : "Alarm that followed"), rows(...raised.map((a) => alarmRow(on, a, can)))),
+      alarmsOn(on, raised, raised.length > 1 ? "Alarms that followed" : "Alarm that followed", can),
       report(crewsWords(quotesOf(job).map((x) => ({ date: x.date, time: x.time, text: x.excerpt })))),
     ]),
   };
@@ -309,7 +309,10 @@ export function findingPanel(picked: Picked, open: Open, { faults, changes }: Fo
   const known = stood(well, open)?.says ?? (ends(well, e) || witnessed(picked));
   const { says, proof } = e.job
     ? work(picked, e.job, can)
-    : { says: [...sayings(picked), known].filter(Boolean).map((text) => el("p", "why", text)), proof: evidence(picked, over, true) };
+    : {
+        says: [...sayings(picked), known].filter(Boolean).map((text) => el("p", "why", text)),
+        proof: kept([...evidence(picked, over, true), alarmsOn(picked, well.alarms.filter((a) => a.raised === picked.day), "Alarm raised on this day", can)]),
+      };
   return {
     head: head(can, row.length > 1 && steps(row === faults ? "fault" : "event", at, row.length, (to) => can.open(row[to], row[to].at.indexOf(row[to].open)))),
     says: kept([
@@ -347,18 +350,21 @@ function labelled(picked: Picked): Node[] {
   return [el("p", "verdict", sign, says), ...sayings(picked).map((text) => el("p", "why", text))];
 }
 
-/** The alarms whose change was under way on a day, for a reading that they were raised on or that shows them. */
+/** The alarms that were raised on a day, and those whose change was under way on it, for a reading that they were raised on or that shows them. */
 export const alarmsAround = (well: Well, channel: string, day: number): Alarm[] =>
-  well.alarms.filter((a) => [FOLLOWS[a.check], ...showsOf(a)].includes(channel) && day > a.compared[0][1] && day <= a.last);
+  well.alarms.filter((a) => day === a.raised || ([FOLLOWS[a.check], ...showsOf(a)].includes(channel) && day > a.compared[0][1] && day <= a.last));
+
+/** Some alarms as a part of a page, under a heading that says how they belong to it. */
+const alarmsOn = (on: Records, alarms: Alarm[], heading: string, can: PanelActions): HTMLElement | false =>
+  alarms.length > 0 && el("section", "found", el("h3", null, heading), rows(...alarms.map((a) => alarmRow(on, a, can))));
 
 /** One day of a reading that belongs to no finding. */
 export function dayPanel(picked: Picked, over: boolean, can: PanelActions): Filled {
   const { field, well, channel, day } = picked;
-  const near = rows(...alarmsAround(well, channel, day).map((a) => alarmRow(picked, a, can)));
   return {
     head: head(can),
     says: [el("h2", null, field.channels[channel].label), el("p", "sub", formatDate(well.start, day)), ...labelled(picked)],
-    proof: [...evidence(picked, over, false), ...(near ? [el("section", "found", el("h3", null, "Possible change around this day"), near)] : [])],
+    proof: kept([...evidence(picked, over, false), alarmsOn(picked, alarmsAround(well, channel, day), "Possible change around this day", can)]),
   };
 }
 

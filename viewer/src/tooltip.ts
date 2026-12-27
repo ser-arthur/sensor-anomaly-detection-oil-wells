@@ -46,6 +46,7 @@ export function hush(): void {
   on.removeAttribute("aria-describedby");
   on = null;
   held = false;
+  box.togglePopover?.(false);
   box.hidden = true;
   closed = performance.now();
 }
@@ -54,6 +55,8 @@ function build(): HTMLElement {
   const made = el("div", "hint");
   made.id = "hint";
   made.setAttribute("role", "tooltip");
+  // A calendar that is open lies in the browser's own layer over the page, and this has to stand over it too.
+  made.setAttribute("popover", "manual");
   made.addEventListener("pointerenter", () => clearTimeout(wait));
   made.addEventListener("pointerleave", (ev) => {
     if (ev.pointerType === "mouse" && !held) wait = setTimeout(hush, LINGER);
@@ -64,7 +67,6 @@ function build(): HTMLElement {
     hush();
     document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("button, a, summary")?.click();
   });
-  document.body.append(made);
   addEventListener("pointerdown", (ev) => {
     const at = ev.target as Node;
     if (on && !made.contains(at) && !on.contains(at)) hush();
@@ -75,6 +77,7 @@ function build(): HTMLElement {
     (ev) => {
       if (ev.key !== "Escape" || !on) return;
       ev.stopPropagation();
+      ev.preventDefault();
       hush();
     },
     true,
@@ -91,8 +94,12 @@ function open(node: HTMLElement, says: () => Node[], side: Side): void {
   const inside = says();
   if (!node.isConnected || !inside.length) return;
   on = node;
+  // While a calendar is open, the browser lets a pointer reach nothing outside of it.
+  const around = node.closest("dialog") ?? document.body;
+  if (box.parentElement !== around) around.append(box);
   box.replaceChildren(...inside);
   box.hidden = false;
+  box.togglePopover?.(true);
   const { left, top } = place(node.getBoundingClientRect(), { width: box.offsetWidth, height: box.offsetHeight }, { width: innerWidth, height: innerHeight }, side);
   box.style.left = left + "px";
   box.style.top = top + "px";

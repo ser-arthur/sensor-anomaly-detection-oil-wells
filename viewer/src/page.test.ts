@@ -55,7 +55,7 @@ describe("the page's icons", () => {
   const verdicts = Object.values(SIGNS);
 
   it("are each drawn once, and each used", () => {
-    expect(drawn).toHaveLength(53);
+    expect(drawn).toHaveLength(55);
     expect(new Set(drawn).size).toBe(drawn.length);
     // A call can choose between two icons, so every word in it that names one counts.
     const called = [...source.matchAll(/\bicon\((.*)/g)].flatMap(([, rest]) => all(rest, /"([\w-]+)"/g)).filter((name) => drawn.includes(name));
@@ -68,6 +68,36 @@ describe("the page's icons", () => {
     expect(Object.keys(ICON).sort()).toEqual(Object.keys(field.channels).sort());
     const named = [...readings, ...causes, ...groups, ...tests, ...verdicts, ...all(page, /href="#i-([\w-]+)"/g), ...all(source, /\bicon\("([\w-]+)"/g)];
     expect(named.filter((name) => !drawn.includes(name))).toEqual([]);
+  });
+});
+
+describe("the page's lists, dates and explanations", () => {
+  /** What a browser draws in its own way, in the page or as the app would make it. */
+  const own: [what: string, found: RegExp, example: string][] = [
+    ["a list of choices", /<select\b|<datalist\b|"(?:select|datalist)"/, 'el("select")'],
+    ["a picker", /\btype(?: = |=)"(?:date|time|month|week|datetime-local|color|number|range|file)"/, 'field.type = "date"'],
+    ["an explanation", /\btitle="|(?<!document)\.title = |"title"/, "open.title = says"],
+    ["a question", /\b(?:alert|confirm|prompt)\(/, 'confirm("Sure?")'],
+  ];
+
+  it("are the app's own, and none is left to the browser", () => {
+    expect(own.filter(([, found, example]) => !found.test(example))).toEqual([]);
+    const files = { "index.html": page, ...code };
+    expect(Object.keys(files).length).toBeGreaterThan(35);
+    expect(Object.values(files).filter((text) => text.length < 100)).toEqual([]);
+    const left = Object.entries(files).flatMap(([name, text]) => own.filter(([, found]) => found.test(text)).map(([what]) => `${name}: ${what}`));
+    expect(left).toEqual([]);
+  });
+
+  it("show a press in the app's own way, and not as a flash in the browser's colour", () => {
+    expect(css).toMatch(/\nhtml \{[^}]*-webkit-tap-highlight-color: transparent;/);
+    expect(css).toMatch(/\n@media \(hover: none\) \{ :is\(a, button, summary\):active \{/);
+  });
+
+  it("open from buttons that say so", () => {
+    for (const id of ["which", "to-date"]) expect(page.match(new RegExp(`<button [^>]*id="${id}"[^>]*>`))?.[0], id).toMatch(/aria-haspopup="dialog" aria-expanded="false"/);
+    expect(code["./charts.ts"]).toContain('name.setAttribute("aria-haspopup", "dialog");');
+    expect(page).toMatch(/<dialog class="calendar" id="calendar" aria-label="[^"]+"><\/dialog>\s*<\/body>/);
   });
 });
 
@@ -191,7 +221,48 @@ describe("a narrow screen", () => {
       expect(height + 2 * inset, rule).toBeGreaterThanOrEqual(44);
     }
     expect(phone).toContain(".theme-switch { width: 44px; height: 44px;");
+    // The name of a small chart is a line of 23 pixels, and opens the list of readings.
+    expect(tablet).toContain('.names .name::before { content: ""; position: absolute; inset: -11px 0; }');
     expect(phone).toContain(".switch { min-height: 48px; }");
+  });
+});
+
+describe("a box that opens from a button", () => {
+  const [touch, phone] = [media("(pointer: coarse)"), media("(max-width: 760px)")];
+  const height = (rules: string, rule: string) => Number(rules.match(new RegExp(`\\n *${rule.replace(/[.:()]/g, "\\$&")} \\{[^}]*?(?:min-)?height: (\\d+)px`))?.[1]);
+
+  it("has rows for a finger on every touch screen, and larger ones on a phone", () => {
+    expect([height(wide, ".option"), height(touch, ".option"), height(phone, ".option")]).toEqual([34, 44, 48]);
+    expect([height(phone, ".month"), height(phone, ".calendar .tool")]).toEqual([44, 44]);
+    // A date has its name over it, and all of the box around both of them can be pressed.
+    const [name, date] = [wide.match(/\n\.ends label \{[^}]*line-height: (\d+)px/), wide.match(/\n\.ends input \{[^}]*height: (\d+)px/)].map((found) => Number(found?.[1]));
+    const [, above, below] = touch.match(/\.ends label \{ padding-block: (\d+)px (\d+)px/)!.map(Number);
+    expect(name + date + above + below).toBe(59);
+    // The rules for a finger come first, so that those for a phone have the last word.
+    expect(css.indexOf("@media (pointer: coarse)")).toBeLessThan(css.indexOf("@media (max-width: 760px)"));
+  });
+
+  it("is a sheet at the foot of a phone's screen, and stands free on a wide one", () => {
+    expect(wide).toMatch(/\n\.layer \{ position: fixed; inset: auto;/);
+    expect(phone).toMatch(/\n {2}\.layer \{ inset: auto 0 0; width: 100%;/);
+    expect(phone).toContain("env(safe-area-inset-bottom)");
+  });
+
+  it("holds its shape while it closes, when it isn't open any more but still in sight", () => {
+    expect(wide.match(/\n\.menu\[open\] \{([^}]*)\}/)?.[1].trim()).toBe("display: flex;");
+    expect(phone).toMatch(/\.layer \{[^}]*display 0\.24s allow-discrete;/);
+  });
+
+  it("has a field that a phone doesn't zoom in on", () => {
+    expect(phone).toMatch(/\n {2}\.ends input \{[^}]*font-size: 16px;/);
+  });
+
+  it("keeps its height when the months of a year take the place of the days", () => {
+    const [, head] = wide.match(/\n\.calendar th \{ height: (\d+)px;/)!;
+    const [, more] = wide.match(/\n\.other \{[^}]*height: calc\((\d+)px \+ 6 \* var\(--week\)\)/)!;
+    const [, gap] = wide.match(/\n\.calendar table \{[^}]*border-spacing: 0 (\d+)px/)!;
+    // A gap stands over and under each of the seven rows of the table.
+    expect(Number(more)).toBe(Number(head) + 8 * Number(gap));
   });
 });
 
@@ -200,7 +271,7 @@ describe("a printed page", () => {
 
   it("leaves out the menu and the controls", () => {
     const hidden = print.match(/\n  (\.bar, [^{]*) \{ display: none; \}/)?.[1] ?? "";
-    for (const part of [".bar", ".info", ".cta", ".tip", ".hint", ".switch", ".printed :is(.pill, .steps)"]) expect(hidden.split(/, (?![^(]*\))/), part).toContain(part);
+    for (const part of [".bar", ".info", ".cta", ".tip", ".hint", ".layer[open]", ".switch", ".printed :is(.pill, .steps)"]) expect(hidden.split(/, (?![^(]*\))/), part).toContain(part);
   });
 
   it("has a well as a sheet of its own, in the place of the lists and the charts on screen", () => {

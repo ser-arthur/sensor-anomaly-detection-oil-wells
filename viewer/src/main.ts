@@ -10,6 +10,7 @@ import { parseHash, THEME_KEY, themeSwitch, type Theme, type View } from "./mode
 import { renderOverview } from "./overview";
 import { Places } from "./places";
 import { renderRules } from "./rules";
+import { explain } from "./tooltip";
 import type { Field } from "./types";
 import { bindWells, introduce, keepWells, leaveWells, openWells, redrawWells, type Kept } from "./wells";
 import { SAID } from "./words";
@@ -82,7 +83,6 @@ function setTheme(theme: Theme): void {
   root.dataset.theme = theme;
   for (const button of switches()) {
     button.setAttribute("aria-label", themeSwitch(theme).label);
-    button.title = themeSwitch(theme).tip;
   }
 }
 
@@ -138,6 +138,7 @@ function bindPlaces(): void {
 function bindTheme(): void {
   setTheme(onScreen());
   for (const button of switches()) {
+    explain(button, () => [el("p", null, themeSwitch(onScreen()).tip)]);
     button.onclick = () => {
       const { next } = themeSwitch(onScreen());
       setTheme(next);

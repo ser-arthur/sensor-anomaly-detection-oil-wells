@@ -51,7 +51,7 @@
 }
 
 * { box-sizing: border-box; margin: 0; }
-html { background: var(--bg); -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar) + 24px); }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; scroll-padding-top: calc(var(--bar) + 24px); }
 body { font: 400 16px/1.6 var(--sans); color: var(--ink); background: var(--bg); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; min-height: 100vh; display: flex; flex-direction: column; }
 h1, h2, h3, b, strong { font-weight: 500; }
 h1 { font-size: clamp(40px, 5.3vw, 48px); line-height: 1.1; letter-spacing: -0.024em; }
@@ -233,7 +233,7 @@ canvas { display: block; max-width: 100%; }
 .fold { margin: 0 -7px 0 auto; }
 .fold .i { width: 20px; height: 20px; }
 .turned { transform: scaleX(-1); }
-.hint { position: fixed; z-index: 60; max-width: 300px; max-height: calc(100dvh - 24px); overflow: auto; padding: 11px 15px 12px; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 8px 28px rgba(0, 0, 0, 0.24); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.hint { position: fixed; inset: auto; z-index: 60; max-width: 300px; max-height: calc(100dvh - 24px); overflow: auto; padding: 11px 15px 12px; border: 0; border-radius: 10px; background: var(--raise); box-shadow: var(--shadow), 0 8px 28px rgba(0, 0, 0, 0.24); font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 .hint b { color: var(--ink); }
 .hint dl { margin: 0; }
 .hint dt { color: var(--ink); font-weight: 500; }
@@ -313,7 +313,7 @@ canvas { display: block; max-width: 100%; }
 .scroll { flex: 1 0 180px; min-height: 0; margin-top: 12px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
 .stage { position: relative; height: 100%; margin: 0 20px; }
 .stage canvas { position: absolute; left: 0; top: 0; max-width: none; }
-#over { cursor: crosshair; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+#over { cursor: crosshair; touch-action: pan-y; }
 .names > div { position: absolute; left: 0; display: flex; align-items: center; gap: 4px; }
 .names .name { display: flex; align-items: center; padding: 1px 0; font-size: 14px; line-height: 21px; font-weight: 500; color: var(--ink); }
 .names .name .i { width: 16px; height: 16px; margin: 0 8px 0 -2px; color: var(--ink-3); }
@@ -359,38 +359,86 @@ canvas { display: block; max-width: 100%; }
 .strip:hover .frame { border-color: var(--ink-3); }
 .strip:hover .frame b { background: var(--ink-2); }
 
-.calendar { position: absolute; z-index: 30; right: 20px; bottom: calc(100% - 4px); width: 344px; max-height: calc(100dvh - 16px); overflow: auto; padding: 12px 14px 14px; border-radius: 14px; background: var(--raise); box-shadow: var(--shadow), 0 12px 40px rgba(0, 0, 0, 0.32); font-size: 14px; }
-.calendar[hidden] { display: none; }
-.calendar-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.calendar-h > div { display: flex; gap: 2px; }
-.choice { position: relative; display: inline-flex; align-items: center; border-radius: 8px; transition: background 0.15s; }
-.choice:hover { background: var(--hair); }
-.choice select { appearance: none; padding: 5px 24px 5px 9px; border: 0; border-radius: 8px; font: inherit; font-weight: 500; color: var(--ink); background: none; cursor: pointer; }
-.choice option { color: var(--ink); background: var(--raise); }
-.choice .i { position: absolute; right: 7px; width: 13px; height: 13px; color: var(--ink-3); transform: rotate(90deg); pointer-events: none; }
-.calendar table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.calendar th { height: 28px; font-size: 12px; font-weight: 400; color: var(--ink-3); text-align: center; }
-.calendar td { height: 38px; padding: 0; text-align: center; color: var(--ink-3); }
-.calendar td > span { opacity: 0.45; }
+/* A box that opens from a button: a list of choices, or the calendar. It stands beside its button here, and is a sheet at the foot of a phone's screen. */
+.layer { position: fixed; inset: auto; max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 14px; overflow: hidden auto; overscroll-behavior: contain; font-size: 14px; color: var(--ink); background: var(--raise); box-shadow: var(--shadow), 0 12px 40px rgba(0, 0, 0, 0.32); }
+.layer::backdrop { background: none; }
+.layer-h { display: flex; align-items: center; }
+.layer-h .tool { display: none; }
+
+.menu { flex-direction: column; min-width: 236px; max-width: 380px; overflow: hidden; }
+.menu[open] { display: flex; }
+.menu h2 { display: none; }
+.options { position: relative; min-height: 0; max-height: 444px; padding: 6px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
+.options h3 { padding: 12px 10px 4px; font-size: 13px; line-height: 18px; font-weight: 400; color: var(--ink-3); }
+.options div:first-child h3 { padding-top: 6px; }
+.option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 6px 10px; border-radius: 8px; color: var(--ink-2); }
+.option .i { width: 18px; height: 18px; color: var(--ink-3); }
+.option span { flex: 1; }
+.option small { margin-left: 7px; font-size: 13px; font-weight: 400; color: var(--ink-3); }
+.option .says { display: block; margin: 1px 0 0; }
+.option .i:last-child { width: 16px; height: 16px; color: var(--ink); }
+.option[aria-selected="true"] { font-weight: 500; }
+.option:focus, .option[aria-selected="true"], .option[aria-selected="true"] .i { color: var(--ink); }
+.option:is(:focus, :active) { outline: 2px solid transparent; outline-offset: -2px; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.option:disabled { cursor: default; }
+.option:disabled > * { opacity: 0.55; }
+
+.calendar { --week: 36px; width: 344px; padding: 12px 14px 14px; touch-action: pan-y; }
+.calendar .seg { flex: 1; display: grid; grid-template-columns: 1fr 1fr; }
+.calendar .seg button { text-align: center; }
+/* The dates are parts of one box, and the one that the next press on a day sets is the lighter one. */
+.ends { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 12px; border: 1px solid var(--hair-2); border-radius: 10px; }
+.ends label { position: relative; display: grid; padding: 6px 12px 7px; border-radius: 9px; font-size: 12px; line-height: 18px; color: var(--ink-3); cursor: pointer; transition: background 0.15s; }
+.ends label[hidden] { display: none; }
+.ends label:hover { color: var(--ink-2); }
+.ends .on { color: var(--ink-2); background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.ends input { width: 100%; min-width: 0; height: 22px; padding: 0; border: 0; font: inherit; font-size: 14px; color: var(--ink); background: none; cursor: inherit; }
+.ends input:focus-visible { outline: 0; }
+.ends label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -1px; }
+.ends .i { position: absolute; right: 10px; top: 7px; display: none; width: 16px; height: 16px; color: var(--ink); }
+.ends [aria-invalid="true"] ~ .i { display: block; }
+.asks { margin-top: 8px; font-size: 13px; line-height: 20px; color: var(--ink-2); }
+.asks.wrong { font-weight: 500; color: var(--ink); }
+.calendar-h { display: flex; align-items: center; justify-content: space-between; margin: 10px 0 2px; }
+.calendar-h [hidden] { visibility: hidden; }
+.month { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 9px 0 12px; border-radius: 8px; font-weight: 500; transition: background 0.15s; }
+.month .i { width: 13px; height: 13px; color: var(--ink-3); transform: rotate(90deg); }
+.month[aria-expanded="true"] .i { transform: rotate(-90deg); }
+.month:hover, .calendar .tool:not(:disabled):hover, .calendar :is(td, .years, .months) button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.calendar table { width: 100%; border-spacing: 0 2px; table-layout: fixed; }
+.calendar th { height: 26px; padding: 0; font-size: 12px; font-weight: 400; color: var(--ink-3); text-align: center; }
+.calendar td { height: var(--week); padding: 0; text-align: center; color: var(--ink-3); }
+.calendar :is(td, .months) > span { opacity: 0.45; }
 .calendar td.shown { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .calendar td.shown:is(.from, :first-child) { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 .calendar td.shown:is(.to, :last-child) { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
-.calendar td button { position: relative; width: 100%; height: 38px; padding-bottom: 5px; border-radius: 8px; text-align: center; color: var(--ink-2); }
-.calendar td button:hover { color: var(--ink); background: var(--hair-2); }
-.calendar td button[aria-current] { color: var(--bg); background: var(--ink); font-weight: 500; }
-.calendar td i { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 3px; }
-.calendar td .sq { width: 5px; height: 5px; border-radius: 1.5px; }
-.calendar td .ring { width: 6px; height: 6px; border-width: 1px; }
-.calendar td [aria-current] .ring { border-color: var(--bg); }
+.calendar :is(td, .years, .months) button { position: relative; width: 100%; border-radius: 8px; text-align: center; color: var(--ink-2); }
+.calendar td button { height: var(--week); padding-bottom: 5px; }
+/* The picked day, and the two ends of the period that is being chosen. */
+.calendar td button[aria-current], .calendar .spans td:is(.from, .to) button { color: var(--bg); background: var(--ink); font-weight: 500; }
+.calendar :is(td, .months) i { position: absolute; left: 0; right: 0; bottom: 5px; display: flex; justify-content: center; gap: 3px; }
+.calendar i .sq { width: 5px; height: 5px; border-radius: 1.5px; }
+.calendar i .ring { width: 6px; height: 6px; border-width: 1px; }
+/* A fault that goes on for months is one line under its days, from week to week. */
+.calendar .run { position: absolute; left: 0; right: 0; bottom: 0; width: auto; height: 2px; border-radius: 0; opacity: 0.7; }
+.calendar td:first-child .run { left: 5px; border-radius: 2px 0 0 2px; }
+.calendar td:last-child .run { right: 5px; border-radius: 0 2px 2px 0; }
+.calendar td [aria-current] .ring, .calendar .spans td:is(.from, .to) .ring { border-color: var(--bg); }
+/* The months of a year take the room of the days of a month, so that the box keeps its height. */
+.other { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 10px; height: calc(42px + 6 * var(--week)); padding: 8px 0 2px; }
+.years { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+.years button { height: 30px; }
+.months { display: grid; grid-template: repeat(3, 1fr) / repeat(4, 1fr); gap: 4px; place-items: stretch; }
+.months > * { display: grid; place-items: center; padding-bottom: 8px; border-radius: 8px; color: var(--ink-3); background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.months > span { background: none; }
+.calendar .months i { bottom: 10px; }
+.calendar .months .run { left: 12px; right: 12px; bottom: 5px; border-radius: 2px; }
+.calendar :is(.years [aria-pressed="true"], .months [aria-current]) { color: var(--ink); font-weight: 500; background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .calendar .key { justify-content: center; margin: 8px 0 0; padding: 0; gap: 2px 11px; font-size: 12px; white-space: nowrap; color: var(--ink-3); }
 .calendar .key li { gap: 6px; }
 .calendar .key .sq, .calendar .key .ring { width: 7px; height: 7px; }
 .calendar .key .marks { gap: 2px; }
-.ends { display: flex; justify-content: space-between; margin: 12px -14px 0; padding: 12px 14px 0; border-top: 1px solid var(--hair); font-size: 13px; color: var(--ink-3); }
-.ends label { display: flex; align-items: center; gap: 8px; }
-.ends input { width: 122px; height: 30px; padding: 0 8px; border: 1px solid var(--hair-2); border-radius: 8px; font: inherit; color: var(--ink); background: none; transition: border-color 0.15s; }
-.ends input:hover { border-color: var(--ink-3); }
-.ends input:invalid { border-color: var(--t-suspect); }
+.calendar .key .info { margin-left: -5px; }
 
 /* The table of days takes the place of the small charts, and some of the room of the large one in a low window. */
 .charts:has(.days:not([hidden])) .scroll { flex-basis: 130px; }
@@ -419,7 +467,7 @@ canvas { display: block; max-width: 100%; }
 /* A list fades out at an edge where it goes on. */
 @property --above { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --below { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.list, .side-in, .days-in { mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent); transition: --above 0.15s, --below 0.15s; }
+.list, .side-in, .days-in, .options { mask-image: linear-gradient(transparent, #000 var(--above), #000 calc(100% - var(--below)), transparent); transition: --above 0.15s, --below 0.15s; }
 .more-above { --above: 24px; }
 .more-below { --below: 24px; }
 /* The dates of the table stay in place over its rows. */
@@ -549,6 +597,16 @@ canvas { display: block; max-width: 100%; }
 .crew .gloss { padding: 13px 24px 15px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--ink-3); }
 
 /* ---------- smaller screens ---------- */
+/* A finger needs more room than a mouse, however wide the screen is. */
+@media (pointer: coarse) {
+  .option { min-height: 44px; }
+  .calendar { --week: 40px; }
+  .calendar .tool { width: 44px; height: 40px; }
+  .calendar .seg button, .month, .years button { height: 40px; }
+  .ends label { padding-block: 9px 10px; }
+}
+/* A press shows on what is pressed, since no pointer does. */
+@media (hover: none) { :is(a, button, summary):active { opacity: 0.6; } }
 /* On a laptop's screen every reading and the switch under them fit without scrolling. */
 @media (min-width: 1101px) and (max-height: 960px) {
   .card-h { min-height: 52px; }
@@ -573,7 +631,6 @@ canvas { display: block; max-width: 100%; }
   .side-in { padding: 16px 16px 20px; }
   .stage, .charts .key { margin-inline: 16px; }
   .time { padding-inline: 16px; }
-  .calendar { right: 16px; }
   .days-in { padding-inline: 16px; }
   .days-h { padding-left: 16px; }
   .list { padding-inline: 6px; }
@@ -688,7 +745,7 @@ canvas { display: block; max-width: 100%; }
   .names .name { position: relative; }
   .charts h2 > .i, .names .name .i { width: 18px; height: 18px; margin: 0 9px 0 -2px; }
   .names .name .i:last-of-type { width: 13px; height: 13px; margin: 1px 0 0 7px; transform: rotate(90deg); }
-  .names select { position: absolute; inset: -11px 0; width: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+  .names .name::before { content: ""; position: absolute; inset: -11px 0; }
   .read :is(h2, .name) small { display: none; }
   .charts .key { margin: 6px 20px 0; }
   .time { margin-top: 10px; padding: 14px 20px 4px; }
@@ -696,7 +753,6 @@ canvas { display: block; max-width: 100%; }
   .days { margin-top: 0; }
   .strip { touch-action: pan-y; }
   .frame { --grip: 18px; --pull: 28px; }
-  .calendar { position: fixed; right: var(--gutter); bottom: 12px; max-height: calc(100dvh - 24px); }
 
   .proof { padding-top: 20px; font-size: 15px; }
   .more-of { scroll-margin-top: calc(var(--bar) + 60px); }
@@ -734,6 +790,8 @@ canvas { display: block; max-width: 100%; }
   .test { gap: 24px 40px; }
   .rule .n { grid-column: 2; justify-self: start; display: flex; gap: 14px; }
 }
+/* The page stands still under a box that is open. Where there is a mouse, that would take the bar at the side of the page away. */
+@media (max-width: 1100px) and (pointer: coarse) { html:has(.layer:modal) { overflow: hidden; } }
 @media (max-width: 860px) {
   .drops { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .drops > .drop:nth-child(2) { border-left: 0; }
@@ -817,17 +875,9 @@ canvas { display: block; max-width: 100%; }
   .time-h { flex-wrap: wrap; gap: 14px 8px; }
   .time .seg { order: 1; display: flex; width: 100%; }
   .time .seg button { flex: 1; padding: 0; }
-  #to-date { min-width: 0; }
+  #to-date { width: 100%; height: 40px; }
   .acts { padding: 6px 14px 16px; }
   .acts .pill { flex: 1; justify-content: center; height: 40px; }
-  .calendar { left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; max-height: calc(100dvh - 84px); }
-  .calendar td, .calendar td button { height: 40px; }
-  .calendar-h .tool { width: 44px; height: 40px; }
-  .calendar-h select { height: 40px; }
-  .ends { gap: 12px; }
-  .ends label { flex: 1; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
-  /* A phone zooms the page in for a field with smaller text. */
-  .ends input { width: 100%; min-width: 0; height: 40px; font-size: 16px; }
   .days-h { flex-wrap: wrap; padding: 12px 8px 8px 14px; }
   /* The name and the button that closes the table have the first row, and the choices the second. */
   .days-h h2 { width: calc(100% - 56px); }
@@ -843,6 +893,36 @@ canvas { display: block; max-width: 100%; }
   .days th button { display: block; width: 100%; padding: 6px 0; text-align: inherit; line-height: inherit; }
   .days-h .tool { width: 40px; height: 40px; }
   .days .sq { margin-right: 5px; }
+  /* A sheet rises from the foot of the screen, and a finger can pull it down again. */
+  .layer { inset: auto 0 0; width: 100%; max-height: calc(100dvh - 40px); padding-bottom: env(safe-area-inset-bottom); border-radius: 18px 18px 0 0; translate: 0 100%; transition: translate 0.24s cubic-bezier(0.2, 0.7, 0.2, 1), overlay 0.24s allow-discrete, display 0.24s allow-discrete; }
+  .layer[open] { translate: 0; }
+  .layer.pulled { transition: none; }
+  .layer::backdrop { background: rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.24s, overlay 0.24s allow-discrete, display 0.24s allow-discrete; }
+  .layer[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .layer[open] { translate: 0 100%; }
+    .layer[open]::backdrop { opacity: 0; }
+  }
+  .layer-h { position: sticky; z-index: 1; top: 0; justify-content: space-between; gap: 12px; padding: 18px 8px 6px 20px; background: var(--raise); touch-action: none; }
+  .layer-h::before { content: ""; position: absolute; left: 50%; top: 8px; width: 36px; height: 4px; border-radius: 4px; background: var(--hair-2); translate: -50%; }
+  .layer-h .tool { display: grid; width: 44px; height: 44px; }
+  .menu { max-width: none; }
+  .menu h2 { display: block; font-size: 17px; line-height: 1.4; }
+  .options { max-height: none; padding: 0 10px 14px; }
+  .options h3 { padding: 14px 10px 4px; }
+  .option { gap: 14px; min-height: 48px; padding: 8px 10px; font-size: 16px; }
+  .option small { font-size: 14px; }
+  .option .i { width: 20px; height: 20px; }
+  .option .i:last-child { width: 18px; height: 18px; }
+  .calendar { --week: 42px; padding: 0 14px calc(14px + env(safe-area-inset-bottom)); }
+  .calendar .layer-h { margin: 0 -14px; padding-left: 14px; }
+  .calendar-h { margin-top: 2px; }
+  .calendar .tool { width: 44px; height: 44px; }
+  .ends label { font-size: 13px; }
+  .ends input { font-size: 16px; }
+  .month { height: 44px; font-size: 16px; }
+  .calendar :is(td, .years, .months) button { font-size: 15px; }
+  .years button { height: 38px; }
   .switch { min-height: 48px; }
   .theme-switch { width: 44px; height: 44px; margin-right: -12px; }
   .doc-h { padding-top: 28px; }
@@ -858,15 +938,15 @@ canvas { display: block; max-width: 100%; }
   .bars b { grid-column: 2; }
   .crew > div { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
+@media (max-width: 760px) and (max-height: 620px) { .calendar { --week: 36px; } }
 @media (max-width: 389px) {
-  .tools a, .drop h3 a span, #to-date .i { display: none; }
+  .tools a, .drop h3 a span { display: none; }
 }
 @media (max-width: 350px) {
   .brand span { display: none; }
   .well-bar .seg button { padding: 0 4px; font-size: 13px; }
   :is(.feed, .rows) .key { padding-block: 9px; font-size: 12px; }
   .calendar .key { gap: 2px 8px; }
-  .ends { gap: 8px; margin-top: 8px; padding-top: 8px; }
   .names .name { white-space: nowrap; }
   .charts h2 > .i, .names .name .i:first-of-type { display: none; }
   .beside { font-size: 14px; }
@@ -889,7 +969,7 @@ canvas { display: block; max-width: 100%; }
   /* A printer leaves colours out of small marks unless it is told that they carry meaning. */
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   body { display: block; min-height: 0; padding: 0; }
-  .bar, .info, .cta, .tip, .hint, .switch, .note .i, .check > .i, .entry > .i, .graph, .printed :is(.pill, .steps), #view-explore > :not(h1, .printed) { display: none; }
+  .bar, .info, .cta, .tip, .hint, .layer[open], .switch, .note .i, .check > .i, .entry > .i, .graph, .printed :is(.pill, .steps), #view-explore > :not(h1, .printed) { display: none; }
   .home, .doc, .foot { padding-inline: 0; }
   .block, .pair, .group, .test { margin-top: 56px; }
   /* The title and the whole of the health map share the first sheet. */
@@ -912,4 +992,4 @@ canvas { display: block; max-width: 100%; }
   h2, h3, .block > p, .key, .card-h { break-after: avoid; }
   canvas, p, .rule, .check, .field, .drop, .example, .behind, .bars, .crew > div, .entry, .beside { break-inside: avoid; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::backdrop { transition: none !important; } }

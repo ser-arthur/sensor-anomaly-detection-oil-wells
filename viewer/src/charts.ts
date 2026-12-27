@@ -5,11 +5,12 @@ import { CHECKS, drawAlarm, drawAlone, drawRings, FOLLOWS, headOf, titleOf, unju
 import { $, el, icon, narrow, phone, square } from "./dom";
 import { aimed, atDay, beyondAxis, C, changeMarks, dayAt, dot, FONT, isAmount, line, note, ring, setup, ticks, type Drawn, type Scale } from "./draw";
 import { tell, type Episode } from "./episodes";
+import { openMenu, type Menu } from "./menu";
 import { changed, clamp, dayOf, FLAGGED, formatDate, stopped, trustAt, valueAt } from "./model";
 import { roomFor, type Area } from "./naming";
 import { valueText } from "./reading";
 import { groupsOf, ICON } from "./readings";
-import { between, moved, pinched, zoomed, type Days } from "./stretch";
+import { between, leastOf, moved, pinched, zoomed, type Days } from "./stretch";
 import { explain, means } from "./tooltip";
 import type { Alarm, Field, Well } from "./types";
 import { DID, meaning } from "./words";
@@ -217,8 +218,8 @@ export class Charts {
   draw(v: Shown): void {
     this.v = v;
     const w = this.box.clientWidth;
-    // On a narrow screen a list can be in the place of the charts.
-    if (!w) return;
+    // On a narrow screen a list can be in the place of the charts. Until they are drawn again there is nothing to read from them.
+    if (!w) return void (this.drawn = []);
     this.box.style.height = narrow() ? tall(v.beside.length) + "px" : "";
     this.box.style.minHeight = narrow() ? "" : least(v.beside.length) + "px";
     const h = this.box.clientHeight;
@@ -236,13 +237,12 @@ export class Charts {
 
   /** The names of the small charts, each one above its chart. */
   private names(): void {
-    const { field, well, channel, beside } = this.v;
+    const { well, channel, beside } = this.v;
     const box = $("names");
     const all = [narrow(), well.name, channel, ...beside].join();
     if (all !== this.named) {
       this.named = all;
-      const readings = groupsOf(field, well).flatMap(({ channels }) => channels);
-      box.replaceChildren(...beside.map((c, i) => (narrow() ? this.choice(c, i, readings) : this.name(c))));
+      box.replaceChildren(...beside.map((c, i) => (narrow() ? this.choice(c, i) : this.name(c))));
     }
     [...(box.children as HTMLCollectionOf<HTMLElement>)].forEach((row, i) => (row.style.top = this.boxes[i + 1].top - 27 + "px"));
   }
@@ -260,21 +260,29 @@ export class Charts {
     return el("div", null, name, off);
   }
 
-  /** A name that is a choice of the readings that aren't on the charts yet, with room for a value beside it. */
-  private choice(channel: string, at: number, readings: string[]): HTMLElement {
-    const { field, channel: large, beside } = this.v;
+  /** A name that opens the list of readings to put in its place, with room for a value beside it. */
+  private choice(channel: string, at: number): HTMLElement {
+    const { field, channel: large } = this.v;
     const { label, unit } = field.channels[channel];
-    const select = el("select");
-    select.setAttribute("aria-label", `Reading on small chart ${at + 1}`);
-    for (const c of readings) {
-      if (c !== channel && (c === large || beside.includes(c))) continue;
-      const option = el("option", null, field.channels[c].label);
-      option.value = c;
-      option.selected = c === channel;
-      select.append(option);
-    }
-    select.onchange = () => this.can.swap(at, select.value);
-    return el("div", null, el("label", "name", icon(ICON[channel]), label, el("small", null, unit), icon("chev"), select), el("b", "value"));
+    const name = el("button", "name", icon(ICON[channel]), label, el("small", null, unit), icon("chev"));
+    name.type = "button";
+    name.setAttribute("aria-haspopup", "dialog");
+    name.setAttribute("aria-label", `${label}, choose another reading for small chart ${at + 1}`);
+    name.onclick = () =>
+      openMenu(name, { title: `Compare ${field.channels[large].label.toLowerCase()} with`, now: channel, groups: this.others(channel) }, (other) => {
+        this.can.swap(at, other);
+        ($("names").children[at] as HTMLElement).querySelector<HTMLElement>("button")!.focus({ preventScroll: true });
+      });
+    return el("div", null, name, el("b", "value"));
+  }
+
+  /** Every reading of the well, for the chart that shows one of them now. Those on the other charts can't be chosen. */
+  private others(now: string): Menu["groups"] {
+    const { field, well, channel: large, beside } = this.v;
+    return groupsOf(field, well).map(({ name, channels }) => ({
+      name,
+      choices: channels.map((c) => ({ value: c, name: field.channels[c].label, unit: field.channels[c].unit, icon: ICON[c], taken: c !== now && [large, ...beside].includes(c) ? "Already on the charts" : undefined })),
+    }));
   }
 
   /** The day whose values stand beside the names on a narrow screen: the one that was read, or else the one that the page is about. Nothing while that day is off the charts. An alarm is about weeks, so its page has no values until a day is read. */
@@ -394,6 +402,7 @@ export class Charts {
 
   /** The dates, the picked day and the pointer, on a canvas of their own so that the charts under them aren't drawn again. */
   private above(): void {
+    if (!this.drawn.length) return;
     const { v, scale } = this;
     const { well } = v;
     const [w, h] = [this.box.clientWidth, this.foot + DATES];
@@ -520,7 +529,7 @@ export class Charts {
   /** Marks the days that the table holds. */
   hold(days: Days | null): void {
     this.held = days;
-    if (this.v) this.above();
+    this.above();
   }
 
   // ---------- pointer ----------
@@ -583,17 +592,17 @@ export class Charts {
     let sliding = false;
     /** Whether a finger or a pointer has gone sideways since then. One that goes up or down scrolls the page. */
     const sideways = (at: { x: number; y: number }) => !!press && Math.abs(at.x - press.x) > Math.max(6, Math.abs(at.y - press.y));
-    /** The fingers on the charts, and the days that two of them took hold of. */
+    /** The fingers on the charts, and the days that two of them took hold of, with the shortest stretch that they can lead to. */
     const fingers = new Map<number, number>();
-    let pinch: Days | null = null;
+    let pinch: { days: Days; least: number } | null = null;
     const across = (ev: MouseEvent) => ev.clientX - canvas.getBoundingClientRect().left;
     canvas.addEventListener("pointermove", (ev) => {
-      if (!this.v) return;
+      if (!this.drawn.length) return;
       const { scale, v } = this;
       if (fingers.has(ev.pointerId)) fingers.set(ev.pointerId, across(ev));
       if (pinch) {
         const [one, other] = [...fingers.values()].map((x) => (x - scale.x0) / (scale.x1 - scale.x0));
-        return this.can.days(pinched(pinch, [one, other], v.well.days));
+        return this.can.days(pinched(pinch.days, [one, other], v.well.days, pinch.least));
       }
       const at = this.under(ev);
       const mouse = ev.pointerType === "mouse";
@@ -616,18 +625,18 @@ export class Charts {
       } else this.follow(mouse && at.x >= scale.x0 && at.y <= this.foot ? at : null);
     });
     canvas.addEventListener("pointerleave", (ev) => {
-      if (!this.v || this.drag || (narrow() && ev.pointerType !== "mouse")) return;
+      if (!this.drawn.length || this.drag || (narrow() && ev.pointerType !== "mouse")) return;
       this.follow(narrow() ? this.pressed : null);
     });
     canvas.addEventListener("pointerdown", (ev) => {
-      if (!this.v || ev.button) return;
+      if (!this.drawn.length || ev.button) return;
       const { x, y } = this.under(ev);
       sliding = false;
       canvas.setPointerCapture(ev.pointerId);
       if (ev.pointerType === "touch") fingers.set(ev.pointerId, x);
       if (fingers.size === 2) {
         const [one, other] = [...fingers.values()].map((at) => dayAt(this.scale, clamp(at, this.scale.x0, this.scale.x1 - 1)));
-        pinch = [one, other];
+        pinch = { days: [one, other], least: leastOf([this.v.lo, this.v.hi]) };
         press = null;
         return;
       }
@@ -643,7 +652,7 @@ export class Charts {
       const was = press && narrow() ? press.was : this.hover;
       press = null;
       this.drag = null;
-      if (this.v) this.follow(was);
+      if (this.drawn.length) this.follow(was);
     });
     canvas.addEventListener("pointerup", (ev) => {
       lift(ev);
@@ -661,7 +670,8 @@ export class Charts {
         this.drag = null;
         const [a, b] = [Math.min(from, to), Math.max(from, to)].map((x) => dayAt(this.scale, x));
         // A press that slipped by a few pixels is still a press on a day.
-        if (Math.abs(to - from) >= SPREAD) return this.can.zoom(between(a, b, this.v.well.days));
+        const { lo, hi, well } = this.v;
+        if (Math.abs(to - from) >= SPREAD) return this.can.zoom(between(a, b, well.days, leastOf([lo, hi])));
         this.above();
       }
       if (sliding) return;
@@ -676,7 +686,7 @@ export class Charts {
     canvas.addEventListener(
       "wheel",
       (ev) => {
-        if (!this.v) return;
+        if (!this.drawn.length) return;
         const { scale, v } = this;
         const now: Days = [v.lo, v.hi];
         // A pinch on a trackpad arrives as a wheel with the control key down.

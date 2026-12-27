@@ -32,7 +32,7 @@ export const dayOf = (start: string, iso: string) => Math.round((utc(iso) - utc(
 export const dateOf = (start: string, day: number) => new Date(utc(start) + day * DAY);
 export const isoOf = (start: string, day: number) => dateOf(start, day).toISOString().slice(0, 10);
 /** Whether a text is a date that the calendar has. The browser would read 31 February as a day in March. */
-const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(utc(text)) && isoOf(text, 0) === text;
+export const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(utc(text)) && isoOf(text, 0) === text;
 
 export function formatDate(start: string, day: number, options: Intl.DateTimeFormatOptions = {}): string {
   return dateOf(start, day).toLocaleDateString("en-GB", {

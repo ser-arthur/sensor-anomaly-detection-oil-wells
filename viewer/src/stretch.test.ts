@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { around, between, isWhole, LEAST, moved, pinched, pulled, withEnd, zoomed, type Days } from "./stretch";
+import { around, between, isWhole, LEAST, marked, moved, pinched, pulled, typed, zoomed, type Days, type Period } from "./stretch";
 
 const DAYS = 3000;
 const inside = ([from, to]: Days) => from >= 0 && to <= DAYS - 1 && Number.isInteger(from) && Number.isInteger(to);
@@ -43,17 +43,26 @@ describe("a stretch of days", () => {
     }
   });
 
-  it("can have each end set to a day that is named, and goes along where that day lies beyond the other end", () => {
-    expect(withEnd([100, 282], "from", 60, DAYS)).toEqual([60, 282]);
-    expect(withEnd([100, 282], "to", 500, DAYS)).toEqual([100, 500]);
-    expect(withEnd([100, 282], "from", 500, DAYS)).toEqual([500, 682]);
-    expect(withEnd([1000, 1182], "to", 500, DAYS)).toEqual([318, 500]);
-    for (const [end, day] of [["from", 0], ["from", 277], ["from", 2999], ["from", 9000], ["to", 0], ["to", 103], ["to", 2999], ["to", -9]] as const) {
-      const [from, to] = withEnd([100, 282], end, day, DAYS);
-      expect([to - from >= LEAST, inside([from, to])], `${end} ${day}`).toEqual([true, true]);
-      // The day that was asked for is the first or the last one, as far as the record allows.
-      const asked = Math.min(DAYS - 1, Math.max(0, day));
-      expect(end === "from" ? Math.min(asked, DAYS - 1 - LEAST) === from : Math.max(asked, LEAST) === to, `${end} ${day}`).toBe(true);
+  it("can be as short as two days where these are asked for by their dates", () => {
+    expect(between(100, 101, DAYS, 1)).toEqual([100, 101]);
+    expect(between(102, 100, DAYS, 1)).toEqual([100, 102]);
+    // One day alone, or two that lie outside the record, give two days too.
+    for (const [one, other] of [[100, 100], [0, 0], [2999, 2999], [5000, 6000], [-9, -3]]) {
+      const [from, to] = between(one, other, DAYS, 1);
+      expect([to - from, inside([from, to])], `${one}, ${other}`).toEqual([1, true]);
+    }
+  });
+
+  it("doesn't grow when a visitor zooms into one that is shorter than zooming leads to", () => {
+    for (const days of [[100, 101], [0, 2], [2997, 2999]] as Days[]) {
+      expect(zoomed(days, days[0], 0.5, DAYS), String(days)).toEqual(days);
+      const [from, to] = zoomed(days, days[0], 2, DAYS);
+      expect([to - from, inside([from, to])], String(days)).toEqual([2 * (days[1] - days[0]), true]);
+      const [first, last] = pinched(days, [0.05, 0.95], DAYS, days[1] - days[0]);
+      expect([last - first < LEAST, inside([first, last])], String(days)).toEqual([true, true]);
+      // Each end can still be pulled away from the other one, and back to where it was.
+      expect([pulled(days, "from", -50, DAYS), pulled(days, "to", 5000, DAYS)], String(days)).toEqual([[0, days[1]], [days[0], 2999]]);
+      expect([pulled(days, "from", 5000, DAYS), pulled(days, "to", -50, DAYS)], String(days)).toEqual([days, days]);
     }
   });
 
@@ -89,5 +98,47 @@ describe("a stretch of days", () => {
     // Fingers side by side ask for more days than there are.
     expect(pinched([1000, 1100], [0.5, 0.5], DAYS)).toEqual([0, 2999]);
     expect(inside(pinched([5, 2990], [0.1, 0.9], DAYS))).toBe(true);
+  });
+});
+
+describe("a period that is being chosen", () => {
+  it("has its first day after one press, and its last day after the next", () => {
+    const first = marked([100, 282], "from", 150);
+    expect(first).toEqual([150, null]);
+    expect(marked(first, "to", 200)).toEqual([150, 200]);
+    // Two days are the shortest one.
+    expect(marked(first, "to", 151)).toEqual([150, 151]);
+  });
+
+  it("starts again with a day that isn't after its first one", () => {
+    expect(marked([150, null], "to", 149)).toEqual([149, null]);
+    expect(marked([150, null], "to", 150)).toEqual([150, null]);
+    // The same goes for one that has both days, where only its last one was to change.
+    expect(marked([150, 282], "to", 100)).toEqual([100, null]);
+    expect(marked([150, 282], "to", 200)).toEqual([150, 200]);
+  });
+
+  it("keeps the date that wasn't typed, unless it can't be the last one any more", () => {
+    expect(typed([100, 282], "from", 150)).toEqual([150, 282]);
+    expect(typed([100, 282], "to", 200)).toEqual([100, 200]);
+    expect(typed([100, null], "from", 150)).toEqual([150, null]);
+    for (const day of [282, 283, 900]) expect(typed([100, 282], "from", day), String(day)).toEqual([day, null]);
+  });
+
+  it("never has a last day that comes before its first", () => {
+    let checked = 0;
+    for (const period of [[100, 282], [100, null], [0, 2999]] as Period[]) {
+      for (const end of ["from", "to"] as const) {
+        for (let day = 0; day < DAYS; day += 7) {
+          const [from, to] = marked(period, end, day);
+          expect(from === day || to === day, `${period} ${end} ${day}`).toBe(true);
+          expect(to == null || to > from, `${period} ${end} ${day}`).toBe(true);
+          const [first, last] = typed(period, "from", day);
+          expect(last == null || last > first, `${period} ${day}`).toBe(true);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(2574);
   });
 });

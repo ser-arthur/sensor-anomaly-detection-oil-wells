@@ -6,6 +6,7 @@ import { $, el, link, phone, roomIn } from "./dom";
 import { follow } from "./follow";
 import { alarmHash, clamp, formatDate, isoOf, valueAt } from "./model";
 import { valueText } from "./reading";
+import { explain, means } from "./tooltip";
 import type { Field, ListedAlarm, Watched } from "./types";
 
 /** The boxes on the page that hold the charts, in the order of the stretches in the field file. */
@@ -72,17 +73,17 @@ export class ExampleChart {
 export const inRows = (alarms: ListedAlarm[]): ListedAlarm[][] =>
   CHECKS.map((check) => alarms.filter((a) => a.check === check).sort((a, b) => BEHIND.indexOf(a.behind) - BEHIND.indexOf(b.behind)));
 
-/** What a circle stands for, for a pointer that rests on it and for a reader that speaks. */
-export const saysOf = (a: ListedAlarm): string => `${a.well}, ${formatDate(a.date, 0)}: ${titleOf(a).toLowerCase()}, ${KEY[a.behind].replace(/^[A-Z]/, (x) => x.toLowerCase())}`;
+/** What a circle stands for: the well and the day of its alarm, and what changed with what is behind it. */
+export const saysOf = (a: ListedAlarm): [name: string, what: string] => [`${a.well}, ${formatDate(a.date, 0)}`, `${titleOf(a)}, ${KEY[a.behind].replace(/^[A-Z]/, (x) => x.toLowerCase())}`];
 
 /** Every alarm as a circle that opens it, in a row for each check. */
 export function circles(alarms: ListedAlarm[]): HTMLElement[] {
   const one = (a: ListedAlarm) => {
+    const [name, what] = saysOf(a);
     const open = link(alarmHash(a.well, a.date), "", "");
     open.append(mark(a));
-    open.title = saysOf(a);
-    open.setAttribute("aria-label", saysOf(a));
-    return open;
+    open.setAttribute("aria-label", `${name}: ${what}`);
+    return explain(open, () => means(name, what + "."));
   };
   return inRows(alarms).map((row, i) => el("div", null, el("span", null, NAME[CHECKS[i]]), el("span", "dots", ...row.map(one))));
 }

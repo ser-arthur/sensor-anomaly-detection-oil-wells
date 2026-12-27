@@ -107,7 +107,7 @@ export function rebuilt(box: HTMLElement, build: () => void): void {
   const name = on && named(on);
   build();
   if (!on) return;
-  const all = [...box.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select, summary, a")].filter((control) => !control.disabled);
+  const all = [...box.querySelectorAll<HTMLButtonElement>("button, summary, a")].filter((control) => !control.disabled);
   (all.find((control) => named(control) === name) ?? all[0])?.focus({ preventScroll: true });
 }
 

@@ -23,6 +23,8 @@ export const KEY: Record<Behind, string> = {
   nothing: "Raised by the check alone",
 };
 export const BEHIND = Object.keys(KEY) as Behind[];
+/** What the circles on a chart or in the calendar mean. */
+export const CIRCLES = "The day an alarm was raised. A full circle is explained by work that the crew did, a half one was also marked by two AI agents, and a hollow one was raised by the check alone.";
 /** The circle of an alarm, for a list or a line of text. */
 export const mark = ({ behind }: Pick<Alarm, "behind">): HTMLElement => el("span", "ring " + behind);
 /** The sign for the alarms of a well in a key: one circle of each kind that it has. */

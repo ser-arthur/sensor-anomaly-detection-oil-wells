@@ -29,8 +29,10 @@
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11.3v4.9M12 7.9v.1"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.8v4.9M12 16v.1"/></symbol>
   <symbol id="i-table" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9.7h16M4 14.4h16M10 9.7V19"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.8a3.9 3.9 0 0 0 5.6.2l3-3a3.9 3.9 0 0 0-5.5-5.5l-1.3 1.3M14 10.2a3.9 3.9 0 0 0-5.6-.2l-3 3a3.9 3.9 0 0 0 5.5 5.5l1.3-1.3"/></symbol>
@@ -77,8 +79,8 @@
 
 <header class="bar">
   <a class="brand" href="#overview" aria-label="Sensor anomaly detection, first page"><svg class="i"><use href="#i-logo"/></svg><span>Sensor anomaly detection</span></a>
-  <!-- On a narrow screen this stands in place of the site's name while the row of wells is out of sight, and leads back up to it. -->
-  <button type="button" class="which" id="which"><span></span><svg class="i"><use href="#i-chev"/></svg></button>
+  <!-- On a narrow screen this stands in place of the site's name while the row of wells is out of sight, and opens the list of them. -->
+  <button type="button" class="which" id="which" aria-haspopup="dialog" aria-expanded="false"><span></span><svg class="i"><use href="#i-chev"/></svg></button>
   <nav class="nav" aria-label="Pages">
     <a href="#overview" data-view="overview"><svg class="i"><use href="#i-overview"/></svg>Overview</a>
     <a href="#explore" data-view="explore"><svg class="i"><use href="#i-explore"/></svg>Wells</a>
@@ -277,7 +279,6 @@
           <button type="button" class="pill" id="to-date" aria-haspopup="dialog" aria-expanded="false"><svg class="i"><use href="#i-date"/></svg><span></span><svg class="i"><use href="#i-chev"/></svg></button>
         </div>
         <div class="whole" id="whole"></div>
-        <div class="calendar" id="calendar" role="dialog" aria-label="Go to a day, or choose the days to show" hidden></div>
       </div>
     </section>
     <section class="proof" id="proof" aria-label="The numbers and the reports"></section>
@@ -292,5 +293,7 @@
 <footer class="foot">
   <p id="credit">Data from the Volve field, made available by Equinor and the Volve licence partners under the Equinor Open Data Licence. <a class="under" href="https://github.com/ser-arthur/sensor-anomaly-detection-oil-wells">Code</a> under the Apache License 2.0.</p>
 </footer>
+
+<dialog class="calendar" id="calendar" aria-label="Go to a day, or choose the days to show"></dialog>
 </body>
 </html>

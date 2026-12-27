@@ -1,7 +1,7 @@
 // The Wells page. On a wide screen it has the list of a well's readings on the left, their charts in the middle with the whole
 // record under them, and what was found on the right. A narrow screen has one list at a time, of the findings or of the readings,
 // and each entry of a list opens a page of its own. This file holds what is on screen, and hands each part what it needs to draw.
-import { alarmOn, daysAround, FOLLOWS, mark, marksOf, showsOf, TERMS, titleOf } from "./alarms";
+import { alarmOn, CIRCLES, daysAround, FOLLOWS, mark, marksOf, showsOf, TERMS, titleOf } from "./alarms";
 import { Calendar } from "./calendar";
 import { Charts, type Shown, type Under } from "./charts";
 import { loadAllWells, loadWell } from "./data";
@@ -10,6 +10,8 @@ import { $, el, fades, icon, lines, narrow, paper, rebuilt, square, still, tie }
 import { isAmount } from "./draw";
 import { effectOf, spell, tell, type Episode } from "./episodes";
 import { alarmPanel, dayPanel, findAll, findingOf, findingPanel, FIRST, listPanel, PARTS, rail, readingPanel, wellPanel, type Filled, type Found, type Open, type PanelActions, type Part, type Records } from "./findings";
+import { closeLayer, layered } from "./layer";
+import { openMenu } from "./menu";
 import { alarmHash, clamp, dayOf, exploreHash, FLAGGED, formatDate, has, isoOf, LABEL, labelsOf, MEANS, shownHash, stopped, trustAt, type Route } from "./model";
 import { fold, folded, folder, type Pane } from "./panes";
 import { pictureOf, savePicture } from "./picture";
@@ -128,9 +130,8 @@ function key(): void {
   const { alarm } = S;
   const on: [mark: HTMLElement, name: string, says: string][] = [];
   const km = (name: string) => el("span", "km " + name);
-  const rings = "The day an alarm was raised. A full circle is explained by work that the crew did, a half one was also marked by two AI agents, and a hollow one was raised by the check alone.";
   if (alarm && FOLLOWS[alarm.check] === S.channel) {
-    on.push(...TERMS[alarm.check].map((t): [HTMLElement, string, string] => [km(t.mark), t.name, t.says]), [mark(alarm), "Alarm", rings]);
+    on.push(...TERMS[alarm.check].map((t): [HTMLElement, string, string] => [km(t.mark), t.name, t.says]), [mark(alarm), "Alarm", CIRCLES]);
   } else {
     const all = [S.channel, ...S.beside];
     const drawn = new Set(all.flatMap((c) => labelsOf(records(), c)));
@@ -143,7 +144,7 @@ function key(): void {
     label("failed", MARKS.failed);
     label("from_failed_input", MEANS.from_failed_input, "Failed input");
     on.push([km("change"), "Well closed", MARKS.change]);
-    if (W!.alarms.length) on.push([marksOf(W!), "Alarm", rings]);
+    if (W!.alarms.length) on.push([marksOf(W!), "Alarm", CIRCLES]);
   }
   if (S.events && F.events.some((e) => e.well === W!.name)) on.push([el("i", "crewed"), "Crew's report", "A day on which a drilling report explains the readings around it."]);
   const all = info("What the marks mean", () => [el("dl", "all", ...on.flatMap(([, name, says]) => [el("dt", null, name), el("dd", null, says)]))]);
@@ -152,7 +153,9 @@ function key(): void {
 
 /** The dates on screen, and which of the buttons for a stretch of days stands for them. */
 function ranges(): void {
-  calendar.follow(shown());
+  // While the charts are on their way to some days, the calendar is there already.
+  const [lo, hi] = going ?? [S.lo, S.hi];
+  calendar.follow({ ...shown(), lo, hi });
   $("to-date").querySelector("span")!.textContent = spell(W!, S.lo, S.hi);
   const length = S.hi - S.lo;
   document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
@@ -309,7 +312,8 @@ function page(): void {
 function readout(at: Under | null): void {
   const box = $("readout");
   if (!at) return box.replaceChildren("Touch a chart to read its values");
-  const { channel, day, alarm } = at;
+  const { channel, day } = at;
+  const alarm = at.alarm ?? W!.alarms.find((a) => a.raised === day && a !== S.alarm);
   const open = alarm ? null : findingOf(FOUND, { ...records(), channel, day });
   const closed = stopped(F, W!, day);
   const label = trustAt(F, W!, channel, day, S.events);
@@ -636,7 +640,7 @@ export async function openWells(field: Field, route: Route, kept: Kept | null = 
   const last = S.own ?? view();
   cancelAnimationFrame(moving);
   going = null;
-  calendar.close(false);
+  closeLayer();
   charts.forget();
   const from = W;
   W = w;
@@ -678,7 +682,7 @@ export async function openWells(field: Field, route: Route, kept: Kept | null = 
     S.chosen = false;
     S.beside = usual(F, w, channel);
   }
-  if (route.days) [S.lo, S.hi] = between(dayOf(w.start, route.days[0]), dayOf(w.start, route.days[1]), w.days);
+  if (route.days) [S.lo, S.hi] = between(dayOf(w.start, route.days[0]), dayOf(w.start, route.days[1]), w.days, 1);
   if (route.beside) {
     S.beside = route.beside.filter((c) => c !== S.channel && has(F, w, c)).slice(0, MOST);
     S.chosen = true;
@@ -712,7 +716,6 @@ export function redrawWells(): void {
   if (paper()) return sheet();
   $("printed").replaceChildren();
   hush();
-  calendar.close(false);
   arrange();
   if (narrow()) page();
   else {
@@ -725,7 +728,10 @@ export function redrawWells(): void {
   draw();
 }
 
-export const leaveWells = hush;
+export function leaveWells(): void {
+  hush();
+  closeLayer();
+}
 
 /** Makes the page answer to a visitor. `forward` adds a step to the browser's history. */
 export function bindWells(forward: () => boolean): void {
@@ -822,8 +828,11 @@ function bindButtons(): void {
     say($("to-copy"), did);
   };
   $("which").onclick = () => {
-    scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" });
-    $("picker").querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    const wells = Object.entries(SAID).map(([name, says]) => ({ value: name, name, says: says.slice(0, says.indexOf(". ") + 1) }));
+    openMenu($("which"), { title: "Choose a well", now: S.well, groups: [{ choices: wells }] }, (name) => {
+      go(name);
+      scrollTo(0, 0);
+    });
   };
   document.querySelectorAll<HTMLButtonElement>("#lists button").forEach((b) => {
     b.onclick = () => {
@@ -835,9 +844,8 @@ function bindButtons(): void {
 
 function bindKeys(): void {
   addEventListener("keydown", (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey || !W) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || !W || layered()) return;
     if (root().dataset.page !== "explore") return;
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test((ev.target as HTMLElement).tagName)) return;
     const k = ev.key.toLowerCase();
     if (k === "j" || k === "k") along(k === "j" ? 1 : -1);
     else if (k === "e") toggleCrew();

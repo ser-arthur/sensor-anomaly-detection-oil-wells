@@ -74,8 +74,10 @@ describe("the circles on the first page", () => {
       const { well: name, date } = parseHash(alarmHash(a.well, a.date));
       const found = alarmOn(well(name!), date!)!;
       expect([found.check, found.change, found.behind]).toEqual([a.check, a.change, a.behind]);
-      expect(saysOf(a).toLowerCase().endsWith(", " + KEY[a.behind].toLowerCase())).toBe(true);
+      const [on, what] = saysOf(a);
+      expect(on).toBe(`${a.well}, ${formatDate(a.date, 0)}`);
+      expect(what.toLowerCase().endsWith(", " + KEY[a.behind].toLowerCase())).toBe(true);
     }
-    expect(saysOf(rows[0][0])).toBe("F-14, 3 February 2012: sudden fall in productivity, explained by the crew's work");
+    expect(saysOf(rows[0][0])).toEqual(["F-14, 3 February 2012", "Sudden fall in productivity, explained by the crew's work"]);
   });
 });

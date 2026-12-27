@@ -232,8 +232,13 @@ export function dayTable(picked: Picked, rest: string[], dated: boolean): HTMLEl
       const v = valueAt(well, c, d);
       const t = trustAt(field, well, c, d, events);
       const flagged = v != null && FLAGGED.has(t) && square(t);
-      if (flagged) flagged.title = LABEL[t];
-      row.append(el("td", null, flagged, el("span", "num", numeral(field, c, v))));
+      const cell = el("td", null, flagged, el("span", "num", numeral(field, c, v)));
+      if (flagged) {
+        flagged.setAttribute("role", "img");
+        flagged.setAttribute("aria-label", LABEL[t]);
+        explain(cell, () => means(LABEL[t], MEANS[t]));
+      }
+      row.append(cell);
     }
     table.append(row);
   }
