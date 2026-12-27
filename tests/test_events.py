@@ -47,10 +47,27 @@ def test_the_rules_alone_give_no_event_reasons(table):
     assert not codes & events.EVENT_REASONS
 
 
+def carried(table: pd.DataFrame, with_events: pd.DataFrame) -> pd.Series:
+    """The choke pressure drops that R8 flags once an event has flagged the wellhead pressure beside them."""
+    code = "drop_from_bad_input"
+    return with_events["reasons"].str.contains(code) & ~table["reasons"].str.contains(code)
+
+
+def test_the_events_carry_into_three_choke_pressure_drops_of_f5(table, with_events):
+    rows = with_events[carried(table, with_events)]
+    assert rows["channel"].tolist() == ["dp_choke"] * 3
+    assert rows["trust"].tolist() == ["from_failed_input"] * 3
+    assert list(zip(rows["well"], rows["date"].dt.strftime("%Y-%m-%d"))) == [
+        ("F-5", f"2016-09-0{day}") for day in (1, 2, 3)
+    ]
+
+
 def test_the_events_layer_adds_reasons_and_changes_nothing_else(table, with_events):
     pd.testing.assert_frame_equal(
         with_events.drop(columns=["trust", "reasons"]), table.drop(columns=["trust", "reasons"])
     )
+    own = ~carried(table, with_events)
+    table, with_events = table[own], with_events[own]
     event = with_events["reasons"].map(events.event_reason)
     untouched = event.isna()
     assert (with_events.loc[untouched, "reasons"] == table.loc[untouched, "reasons"]).all()
@@ -62,7 +79,7 @@ def test_the_events_layer_adds_reasons_and_changes_nothing_else(table, with_even
 def test_no_label_gets_better_and_every_change_has_an_event(table, with_events):
     rank = {t: i for i, t in enumerate(trust.TRUST)}
     assert (with_events["trust"].map(rank) >= table["trust"].map(rank)).all()
-    changed = with_events["trust"] != table["trust"]
+    changed = (with_events["trust"] != table["trust"]) & ~carried(table, with_events)
     assert with_events.loc[changed, "reasons"].map(events.event_reason).notna().all()
 
 
@@ -97,7 +114,7 @@ def test_the_labels_the_events_change(table, with_events, compared):
         ("valid", "failed"): 20,
         ("valid", "suspect"): 1,
     }
-    assert (with_events["trust"] != table["trust"]).sum() == len(changed)
+    assert (with_events["trust"] != table["trust"]).sum() == len(changed) + 3
 
 
 def test_what_the_rules_alone_leave_valid(compared):

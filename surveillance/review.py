@@ -184,7 +184,9 @@ def group_of(channel: str, reasons: str) -> str:
     found = {r for r in reasons.split(",") if r and REASONS[r].trust not in (VALID, ALLOCATED)}
     if not found:
         return NO_FLAG
-    if "failed_gauge" in found or "from_failed_input" in found or ("dropout" in found and channel in DOWNHOLE):
+    if found & {"failed_gauge", "from_failed_input", "drop_from_bad_input"} or (
+        "dropout" in found and channel in DOWNHOLE
+    ):
         return CERTAIN
     for group in GROUPS:
         if found & group.reasons and (group.channels is None or channel in group.channels):

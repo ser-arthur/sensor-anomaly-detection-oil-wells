@@ -93,6 +93,11 @@ REASONS = {
     "from_failed_input": Reason(
         "R8", FROM_FAILED_INPUT, "Calculated from a reading on the same day that failed or is suspect."
     ),
+    "drop_from_bad_input": Reason(
+        "R8",
+        FROM_FAILED_INPUT,
+        "The choke pressure drop looks calculated from the wellhead pressure, which that day failed or is suspect.",
+    ),
     "volume_without_hours": Reason(
         "R9",
         SUSPECT,

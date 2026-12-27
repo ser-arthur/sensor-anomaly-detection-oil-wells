@@ -43,7 +43,7 @@ To find faults in the data, thirteen rules were developed, each looking for one 
 | R5 Commissioning | Readings from before the well first produced: a note, and the reading stays valid |
 | R6 Cold reading | A downhole gauge much colder than usual. Cold fluid pumped into a shut-in well gets a note |
 | R7 Physical order | Something that can't happen, such as downhole pressure below wellhead pressure, or a flowing well with almost no pressure at the wellhead |
-| R8 From a failed input | A calculated value whose input failed, is suspect or is missing |
+| R8 From a failed input | A calculated value whose input failed, is suspect or is missing, such as a choke pressure drop on a day when the wellhead pressure is wrong |
 | R9 Volumes and hours | A volume with zero hours on stream, hours with no volume, half a day of hours against a full day's volume, or a negative volume |
 | R10 Volume against instruments | A volume that jumps while the choke and wellhead readings hold steady |
 | R11 Field-wide hold | Three or more wells repeating every reading from the day before: the recording system stopped |
@@ -117,7 +117,7 @@ The rules were written from our own reading of the data, so on their own they on
 - Both agents confirmed every flag from R4, R10 and R11, in both rounds.
 - In the first round, they showed that R5 and two of R9's checks mostly flagged readings that were right. They also pointed out the injectors' choke pressure drop, which reads zero every day. All of these led to changes in the rules.
 - In the second round, neither agent found a fault among the 80 readings the rules left unflagged.
-- R3 is the weakest rule. The agents didn't confirm a third or more of its flags, mostly downhole temperatures holding steady while the well flowed.
+- R3 is the weakest rule. The agents didn't confirm about a third or more of its flags, mostly downhole temperatures holding steady while the well flowed.
 - The agents disagreed mainly on one question: whether a zero wellhead temperature is a fault, or the file's way of recording no reading.
 
 **3. The crew's records.** The agents could only judge from the numbers in the file. Equinor's daily drilling reports say what actually happened: they were written by the crew on each of the 466 days a rig worked on a well, and were compared with the labels. They were read only after the second review round.

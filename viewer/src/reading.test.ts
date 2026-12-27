@@ -23,7 +23,7 @@ describe("the readings set beside the one that is open", () => {
         }
       }
     }
-    expect(found).toEqual({ part_day_outage: 66, first_day_back: 14, choke_pressure_order: 5, volume_beyond_hours: 9, wrong_split: 2, temperature_order: 19, volume_against_instruments: 3 });
+    expect(found).toEqual({ part_day_outage: 66, first_day_back: 14, choke_pressure_order: 5, drop_from_bad_input: 335, volume_beyond_hours: 9, wrong_split: 2, temperature_order: 19, volume_against_instruments: 3 });
     expect(missing).toEqual([]);
   });
 
@@ -220,7 +220,7 @@ describe("what speaks against a reading that no rule flagged", () => {
         }
       }
     }
-    expect([flagged, said]).toEqual([0, 30]);
+    expect([flagged, said]).toEqual([0, 31]);
   });
 });
 

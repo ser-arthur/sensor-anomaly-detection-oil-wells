@@ -523,12 +523,12 @@ def test_the_figures_on_the_first_page_are_held_by_the_data(table, planted, revi
     )
 
     of_f12 = flagged[(flagged["well"] == "F-12") & (flagged["date"] >= gauge_fails)]
-    one_sensor = of_f12["reasons"].str.contains("failed_gauge") | (of_f12["trust"] == "from_failed_input")
+    one_sensor = of_f12["reasons"].str.contains("failed_gauge|from_failed_input")
     share = one_sensor.sum() / len(flagged)
     checks["one sensor's share"] = (
-        abs(share - 2 / 3) < 0.01
+        abs(share - 2 / 3) < 0.02
         and f"{gauge_fails.year} to {of_f12['date'].max().year} One failed sensor on F-12 "
-        "accounts for two thirds of all flags"
+        "accounts for about two thirds of all flags"
         in page
     )
     stops = table[table["reasons"].str.contains("field_hold")]

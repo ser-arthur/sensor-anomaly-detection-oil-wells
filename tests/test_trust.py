@@ -17,7 +17,7 @@ def test_every_label_and_reason_is_known(table):
     assert set(table["trust"]) <= set(trust.TRUST)
     codes = {c for r in table["reasons"] if r for c in r.split(",")}
     assert codes == set(REASONS) - {"choke_range", "hours_range", "level_shift"} - events.EVENT_REASONS
-    assert len(codes) == 22
+    assert len(codes) == 23
 
 
 def test_every_reading_with_a_value_and_a_reason_other_than_a_note_is_not_valid(table):

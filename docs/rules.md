@@ -62,11 +62,11 @@ Each rule, what it checks, what it finds in the Volve file, the reason codes it 
 
 ### R8 From a failed input
 
-- **Checks:** a calculated value whose input on the same day failed, is suspect or is missing.
-- **Channels:** tubing pressure drop, oil rate, water cut and gas-oil ratio.
-- **Trust and reason code:** from_failed_input, `from_failed_input`.
-- **Finds:** tubing pressure drop 2,467, including all 2,095 of F-12's after its gauge failed, which show the wellhead pressure. Oil rate 17. Water cut 3, the days R10 flags.
-- **Tests:** `tests/test_trust.py`, `test_r8_*`.
+- **Checks:** a calculated value whose input on the same day failed, is suspect or is missing. Also a choke pressure drop beside a wellhead pressure that failed or is suspect. The file gives this drop as a reading, and our reading is that it is the wellhead pressure minus the pressure beyond the choke, with the sign left off ([how that shows](how-it-works.md#readings-the-rules-had-missed)). A drop with a flag of its own keeps that flag.
+- **Channels:** tubing pressure drop, oil rate, water cut, gas-oil ratio and choke pressure drop.
+- **Trust and reason codes:** from_failed_input, `from_failed_input` and `drop_from_bad_input`.
+- **Finds:** tubing pressure drop 2,467, including all 2,095 of F-12's after its gauge failed, which show the wellhead pressure. Oil rate 17. Water cut 3, the days R10 flags. Choke pressure drop 335: F-14 193, F-15 D 68, F-12 38, F-5 16, F-11 15 and F-1 C 5. All but 8 are before the well started or while it was closed.
+- **Tests:** `tests/test_trust.py`, `test_r8_*`, and `tests/test_choke_drop.py`.
 
 ### R9 Volumes and hours
 

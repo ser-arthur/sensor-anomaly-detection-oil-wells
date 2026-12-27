@@ -134,7 +134,9 @@ function gather(field: Field, well: Well, events: boolean): Spell[] {
   for (let day = 0; day < well.days; day++) {
     const today: [channel: string, cause: Cause][] = [];
     for (const channel of measured) {
-      const codes = reasonsAt(field, well, channel, day, events);
+      const own = reasonsAt(field, well, channel, day, events);
+      // The choke pressure drop shares the fault of the wellhead pressure that it is worked out from.
+      const codes = own.includes("drop_from_bad_input") ? reasonsAt(field, well, "whp", day, events) : own;
       if (!FLAGGED.has(trustAt(field, well, channel, day, events)) && !codes.includes("pumped_in")) continue;
       const cause = causeOf(channel, codes, day >= start);
       if (cause) today.push([channel, cause]);
@@ -447,6 +449,8 @@ export function tell(field: Field, w: Well, e: Episode): Told {
             ? "From " + day(w, e.from) + " to the end"
             : spans(w, e.spells);
   const one = e.channels.length === 1;
+  /** The gauges behind a fault at the top. The choke pressure drop is only worked out from one of them. */
+  const gauges = e.channels.filter((c) => c !== "dp_choke");
   const v = valueAt(w, e.open.channel, e.open.day);
   /** Whether a gauge at the top was near zero, and not at it, on one of the days. */
   const near = () => e.spells.some(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i).some((d) => reasonsAt(field, w, "whp", d, false).includes("choke_pressure_order")));
@@ -461,7 +465,7 @@ export function tell(field: Field, w: Well, e: Episode): Told {
       case "closing":
         return "After the well closed for good";
       case "out":
-        return e.place === "bottom" ? "Downhole gauge dropped out" : (one ? capital(names[0]) : "Wellhead gauges") + " read zero" + (near() ? " or close to it" : "");
+        return e.place === "bottom" ? "Downhole gauge dropped out" : (gauges.length === 1 ? capital(NAMES[gauges[0]]) : "Wellhead gauges") + " read zero" + (near() ? " or close to it" : "");
       case "silent":
         return "Annulus pressure read zero";
       case "stuck":

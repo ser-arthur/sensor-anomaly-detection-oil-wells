@@ -35,7 +35,7 @@ describe("the list of a well's readings", () => {
       ["F-11", false, ""],
       ["F-15 D", "2016-07-13", "dhp,dht"],
       ["F-1 C", "2014-12-04", "hours"],
-      ["F-5", "2016-09-01", "whp,wht"],
+      ["F-5", "2016-09-01", "whp,wht,dp_choke"],
       ["F-4", false, ""],
     ]);
     for (const w of wells) {

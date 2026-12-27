@@ -101,7 +101,7 @@ Each rule looks for one kind of data fault. They are grouped here by the four so
 | Bookkeeping | R9 Volumes and hours | A volume with zero hours on stream (a trace flags the volume, a larger volume flags the hours), hours with no volume while the wellhead warmed, half a day of hours against a full day's volume at steady instruments, or a negative volume, along with the oil if it was split wrongly from negative water | suspect |
 | | R10 Volume against instruments | A volume more than five times the median of the days around it, or under a fifth of it, while the choke and wellhead readings stay where they were | suspect |
 | | R12 Allocated gas | A gas-oil ratio equal to another well's on the same day: the gas was booked with one shared ratio | allocated |
-| Calculation | R8 From a failed input | A calculated value whose input failed, is suspect or is missing | from_failed_input |
+| Calculation | R8 From a failed input | A calculated value whose input failed, is suspect or is missing. Also a choke pressure drop on a day when the wellhead pressure it comes from failed or is suspect | from_failed_input |
 
 Two findings from building them: every downhole reading that R7 flags is also caught by R4 or R6, so on its own R7 adds only three wellhead pressures. And a candidate R14, for a water cut that steps when a monthly allocation factor changes, found nothing and was dropped.
 
@@ -156,7 +156,7 @@ The table runs from most usable to least. Missing and not fitted come from wheth
 
 Trust belongs to each reading. A label for the whole day would throw information away: after F-12's gauge failed, its downhole readings are useless, while its wellhead pressure, choke and volumes are as good as before. A summary per day, such as which channels can be used, can be derived from the readings whenever it's needed.
 
-Across the record, 121,937 of the 149,866 readings with a value are valid, 12,363 allocated, 763 suspect, 2,487 calculated from a failed input, 6,114 failed, and 6,202 not fitted, from channels that read exactly zero for a whole role.
+Across the record, 121,602 of the 149,866 readings with a value are valid, 12,363 allocated, 763 suspect, 2,822 calculated from a failed input, 6,114 failed, and 6,202 not fitted, from channels that read exactly zero for a whole role.
 
 ## 7. Validating the rules
 
@@ -443,27 +443,35 @@ Forty items is a small sample: R9 has one item and R4 two, so their intervals ar
 
 ### Readings the rules had missed
 
-Going through each well's record again, with every flag beside its reading, showed readings that look wrong and that no rule flagged. Four rules gained a check for them. Each check looks for something that a working instrument or a correct record can't show, and each was run over the whole record to see what else it finds.
+Going through each well's record again, with every flag beside its reading, showed readings that look wrong and that no rule flagged. Five rules gained a check for them. Each check looks for something that a working instrument or a correct record can't show, and each was run over the whole record to see what else it finds.
 
 | Rule | What it now also flags | Finds |
 |---|---|---|
 | R2 | An annulus pressure at zero through 30 days or more of flow | F-14 on all 899 recorded days from 10 July 2008 to 21 July 2012 |
 | R4 | Pressure and temperature at the same fraction of the level midway between the day before and the day after | Four dips of 3 to 5%: F-14 on 7 January 2013, F-15 D on 28 August 2014 and 29 August 2015, and F-1 C on 4 March 2015 |
 | R7 | A flowing well with less pressure at the wellhead than it loses across the choke | F-12 on 4 June 2008 and F-14 on 4 and 6 September 2009, all beside a day at exactly zero |
+| R8 | A choke pressure drop beside a wellhead pressure that failed or is suspect | 335 days: F-14 193, F-15 D 68, F-12 38, F-5 16, F-11 15 and F-1 C 5 |
 | R9 | Hours too short for a full day's oil and water, with the choke and wellhead readings steady | F-5 on 4 May and from 26 July to 1 August 2016, and F-15 D on 10 February 2014, all booked at 12 hours |
 | R9 | Oil booked at more than five times the usual rate beside negative water | F-12 and F-14 on 13 August 2012 |
 
 - **F-14's annulus.** The space around the tubing warms when a well flows and cools when it is shut in, and its pressure follows. F-14 went through four years of restarts and shut-ins with the reading at exactly zero. On 22 July 2012 it read 9.21 bar, and 14.6 bar the day after, while the rates, the choke and the wellhead pressure stayed as they were. Our reading is that the instrument wasn't working before then. On the other wells, an annulus at zero never lasts through more than 2 days of flow.
 - **The four small dips.** On three of the four days the well was shut in with its pressure climbing, so the pressure looks down by less than it is against the day before, and by more against the day after. On the fourth, the dip was just too small for the older check. Against the level midway between the two days, pressure and temperature are down by the same fraction on all four, to within 0.2 of a percentage point. On both of F-15 D's days, R4 had already flagged a dip on other wells.
 - **The wellhead pressures.** They read 0 to 1.03 bar while the wells flowed at 47 to 81 °C at the wellhead, with 31 to 32 bar recorded across the choke. The flow can't lose more pressure at the choke than it had when it got there.
+- **The choke pressure drops.** The file gives the drop across the choke as a reading, and neither the file nor the drilling reports say how it was made. Our reading is that it is calculated: the wellhead pressure minus the pressure beyond the choke, with the sign left off. The record shows this in four ways:
+  - On 78 days, 77 of them shut in, the drop equals the wellhead pressure to the last digit. Two instruments wouldn't do that.
+  - Take the drop away from the wellhead pressure, and wells that flow on the same day are left with nearly the same pressure, as they should be if they share a flow line. They differ by 0.3 bar at the median.
+  - On 3 June 2008, F-12's wellhead pressure reads zero and its drop falls from 47.9 to 33.5 bar. The choke, the oil rate and the downhole pressure are what they are on 6 June, when the drop is 46.8 bar. An instrument across the choke would have gone on reading about 47. What the file has is the pressure beyond the choke, 33.5 bar. F-14 does the same from 4 to 6 September 2009.
+  - The drop goes on having values, up to 33 bar, on days when the drilling reports show no wellhead equipment on the well.
+
+  So where the wellhead pressure is wrong, the drop is wrong with it. Of the 335 days, 327 are before the well started or while it was closed, and on 296 of them the drilling reports show the wellhead equipment was off the well.
 - **The hours.** On each of the 9 days the well was booked 94 to 106% of a usual full day's oil and water, with the choke and the wellhead readings where they were on the days around. A well shut for half a day cools and builds pressure. Our reading is that the well flowed all day and that half of its hours weren't recorded.
 - **The oil on 13 August 2012.** The field stopped that day after 0.6 hours. F-12 was booked 633 Sm³ of oil and −458 of water, and F-14 203 and −59. Added together they make 175 and 143 Sm³ of liquid, near the 141 and 101 that each well gives in that time at its usual rate, so our reading is that the total is about right and the split is wrong.
 
-The checks flag 921 readings that no other rule flags, 899 of them on F-14's annulus. Every label the crew's records confirm stays the same, and so does the group of every reading in the second sample.
+The checks flag 1,256 readings that no other rule flags: 899 on F-14's annulus, 335 choke pressure drops and 22 others. Every label the crew's records confirm stays the same, and so does the group of every reading in the second sample.
 
 Most of these cases were known before the checks were written, so finding them is no independent evidence. Two finds weren't pointed at: F-5 on 4 May 2016 and F-15 D on 10 February 2014. The checks came after both rounds of review, so no reviewer has judged their flags.
 
-Two doubtful readings are still labelled valid. F-12's water on 21 November 2008, 734 Sm³ against 13 the day before, is probably wrong like the next day's, which R10 flags. The well was shut for part of the 21st and its instruments moved, so water from the restart can't be ruled out. F-12's wellhead pressure on 5 June 2008, 67 bar against 80 the day after, is probably a part-day average, and one reading alone can't show that.
+Three doubtful readings are still labelled valid. F-12's water on 21 November 2008, 734 Sm³ against 13 the day before, is probably wrong like the next day's, which R10 flags. The well was shut for part of the 21st and its instruments moved, so water from the restart can't be ruled out. F-12's wellhead pressure on 5 June 2008, 67 bar against 80 the day after, is probably a part-day average, and one reading alone can't show that. The choke pressure drop of that day, 33.5 bar against 46.8 the day after, is then too low as well.
 
 ## 8. The events layer
 
@@ -496,6 +504,8 @@ With the events layer, 297 labels change, in three ways:
 - **The cause, on 276 readings the rules call suspect.** The rules can see that a reading looks wrong: flat for weeks, held, cold, or standing alone. The crew's record says why: the tree lifted, the cable cut, the hanger pulled, or the gauge not yet connected. These become failed.
 - **The first days after an event, on 20 readings the rules leave valid.** R3's flat check needs 14 days, so the days before a flat run is long enough go through: F-14's annulus for 7 days after its tubing hanger was pulled, F-12's for 1, and F-5's wellhead pressure for 3 days after its tree was lifted. F-5's wellhead temperature, 9 readings, is outside the flat check, which leaves temperatures out because they can hold steady on a flowing well.
 - **F-1 C's flow from 20:40 on 4 December 2014.** Its hours on stream, booked as zero, become suspect.
+
+F-5's choke pressure drop from 1 to 3 September 2016 changes with the wellhead pressure beside it, and is then labelled as calculated from a failed input.
 
 Our reading of the comparison: once the right checks are in place, the rules on the production file flag nearly every reading the crew's records show had no instrument behind it. The records add two things the file can't: the cause, which turns suspect into failed, and the timing, which catches the first days before a pattern is long enough to see. So our reading is that the rules could run on a field with no reports, though they have been tested only on Volve, and that where reports exist, the layer adds them.
 

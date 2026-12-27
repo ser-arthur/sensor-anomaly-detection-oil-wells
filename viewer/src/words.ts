@@ -69,6 +69,7 @@ export const WHY: Record<string, string> = {
   temperature_order: "Downhole temperature is below wellhead temperature. Fluid cools on its way up, so two working gauges can't read this.",
   choke_range: "A choke can't be less than 0% or more than 100% open.",
   hours_range: "The well was on stream for more hours than the day had.",
+  drop_from_bad_input: "This pressure drop is probably calculated from the pressure at the top of the well. That reading is flagged on this day, so the drop is probably wrong too.",
   from_failed_input: "This is calculated from a reading on the same day that failed or is suspect.",
   volume_without_hours: "A volume is recorded on a day with no hours on stream.",
   hours_without_volume: "The well was on stream and its wellhead was warm, but no volume is recorded.",
@@ -97,6 +98,12 @@ export const MISSED: { well: string; channels: string[]; days: [from: string, to
     channels: ["whp"],
     days: [["2008-06-05", "2008-06-05"]],
     says: "The gauge had read zero or close to it on the two days before, and this value is well below the next day's 80 bar. It had probably worked for only part of the day.",
+  },
+  {
+    well: "F-12",
+    channels: ["dp_choke"],
+    days: [["2008-06-05", "2008-06-05"]],
+    says: "This is probably calculated from the pressure at the top of the well, which is too low on this day. The next day's drop is 47 bar.",
   },
   {
     well: "F-12",
@@ -161,6 +168,7 @@ export const PROOF: Record<string, string[]> = {
   part_day_outage: ["dhp", "dht"],
   first_day_back: ["dhp", "dht"],
   choke_pressure_order: ["whp", "dp_choke"],
+  drop_from_bad_input: ["dp_choke", "whp"],
   temperature_order: ["dht", "wht"],
   volume_beyond_hours: ["hours", "oil", "choke"],
   wrong_split: ["oil", "water"],

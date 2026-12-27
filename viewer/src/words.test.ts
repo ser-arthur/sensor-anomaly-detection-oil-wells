@@ -16,7 +16,7 @@ describe("the words on a reading", () => {
   });
 
   it("explain every finding, label and state of a well", () => {
-    expect(Object.keys(field.reasons)).toHaveLength(30);
+    expect(Object.keys(field.reasons)).toHaveLength(31);
     expect([...Object.keys(WHY), "dropout"].sort()).toEqual(Object.keys(field.reasons).sort());
     expect(Object.keys(MEANS).sort()).toEqual([...field.trust].sort());
     expect(Object.keys(DOING).sort()).toEqual([...field.contexts].sort());
@@ -105,7 +105,7 @@ describe("the readings that no rule flags and that are probably wrong", () => {
   });
 
   it("are all on days that the app can say it on", () => {
-    expect(MISSED).toHaveLength(2);
+    expect(MISSED).toHaveLength(3);
     for (const { well: name, channels, days: on } of MISSED) for (const channel of channels) for (const [from] of on) expect(trustAt(field, well(name), channel, dayIn(well(name), from), false), `${name} ${channel} ${from}`).toBe("valid");
   });
 });

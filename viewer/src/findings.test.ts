@@ -77,7 +77,7 @@ describe("a finding", () => {
     // F-12's gauge worked for part of the day before it failed. That day is read by itself.
     expect(wrong).toEqual(["F-12 dhp 2010-10-11", "F-12 dht 2010-10-11"]);
     expect(checked).toBe(144_136);
-    expect(flagged).toBe(6877);
+    expect(flagged).toBe(7212);
   });
 
   it("is no change in the well where the reading is in doubt", () => {
@@ -93,7 +93,7 @@ describe("a finding", () => {
         }
       }
     }
-    expect(doubted).toBe(30);
+    expect(doubted).toBe(31);
     expect(inside).toBe(0);
   });
 

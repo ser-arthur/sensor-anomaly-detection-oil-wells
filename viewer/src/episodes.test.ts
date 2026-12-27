@@ -19,9 +19,9 @@ const FAULTS: Record<string, string[]> = {
     "Downhole gauge stuck on one value, 12 to 19 May 2008",
     "Downhole gauge read too low, 20 and 21 May, and 29 and 30 June 2008",
     "Hours and volumes that don't match, 13 and 26 December 2011",
+    "Wellhead pressure read zero or close to it, 3 and 4 June 2008",
     "Downhole gauge dropped out, 29 March and 2 September 2009",
     "Water volume jumped with no other change, 24 and 25 May, and 22 November 2008",
-    "Wellhead pressure read zero or close to it, 3 and 4 June 2008",
     "Downhole temperature stuck at 106.0 °C, 8 and 9 October 2008",
     "Oil and water split wrongly, 13 August 2012",
     "Negative water volume, 23 April 2008",
@@ -32,10 +32,10 @@ const FAULTS: Record<string, string[]> = {
     "Downhole gauge dropped out, 45 days between March 2009 and August 2015",
     "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
     "Gauges stuck on one value, 28 and 29 October 2011",
+    "Wellhead pressure read zero or close to it, 4 to 6 September 2009",
     "Wellhead temperature stuck at 90.4 °C, 21 to 26 April 2011",
     "Annulus pressure stuck at 5.1 bar, 4 to 8 July 2008",
     "Downhole gauge read too low, 27 September 2013 and 27 June 2014",
-    "Wellhead pressure read zero or close to it, 4 to 6 September 2009",
     "Hours and volumes that don't match, 26 December 2011",
     "Oil and water split wrongly, 13 August 2012",
     "Negative water volume, 3 March 2009",
@@ -113,10 +113,10 @@ describe("the faults and changes a well's page lists", () => {
     const measured = PLACES.flatMap((p) => p.channels);
     let flagged = 0;
     for (const w of wells) {
-      for (const c of measured) for (let d = 0; d < w.days; d++) if (["suspect", "failed"].includes(trustAt(field, w, c, d, false))) flagged++;
+      for (const c of measured) for (let d = 0; d < w.days; d++) if (["suspect", "failed", "from_failed_input"].includes(trustAt(field, w, c, d, false))) flagged++;
     }
     const listed = wells.flatMap((w) => [...listOf(w, "faults"), ...listOf(w, "outside")]).reduce((n, e) => n + e.readings, 0);
-    expect(flagged).toBe(6877);
+    expect(flagged).toBe(7212);
     expect(listed).toBe(flagged);
   });
 

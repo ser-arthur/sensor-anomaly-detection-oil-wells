@@ -29,7 +29,7 @@ def spots(rows: pd.DataFrame) -> list[tuple[str, str]]:
     return sorted((well, f"{date:%Y-%m-%d}") for well, date in zip(rows["well"], rows["date"]))
 
 
-def test_the_checks_flag_921_readings_that_no_other_rule_flags(table):
+def test_the_checks_flag_1256_readings_that_no_other_rule_flags(table):
     alone = {
         reason: spots(table[(table["reasons"] == reason) & (table["trust"] != "valid")])
         for reason in ["choke_pressure_order", "volume_beyond_hours", "wrong_split"]
@@ -45,7 +45,9 @@ def test_the_checks_flag_921_readings_that_no_other_rule_flags(table):
     annulus = flagged_as(table, "dropout").query("channel == 'annulus'")
     assert annulus["well"].unique().tolist() == ["F-14"]
     assert (annulus["date"].min(), annulus["date"].max(), len(annulus)) == (day("2008-07-10"), day("2012-07-21"), 899)
-    assert len(annulus) + len(dips) + sum(map(len, alone.values())) == 921
+    drops = table[table["reasons"] == "drop_from_bad_input"]
+    assert len(dips) + sum(map(len, alone.values())) == 22
+    assert (len(drops), len(annulus) + len(drops) + 22) == (335, 1256)
 
 
 def test_the_annulus_gauge_of_f14_came_back_with_nothing_else_changed(wide):

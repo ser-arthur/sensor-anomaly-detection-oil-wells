@@ -124,8 +124,8 @@ export const GROUPS: Group[] = [
     rules: [
       {
         code: "R8",
-        says: "A value calculated from another reading that was flagged or missing that day.",
-        exact: "An input on the same day failed, is suspect or is missing. This covers the tubing pressure drop, oil rate, water cut and gas-oil ratio.",
+        says: "A value calculated from another reading that was flagged or missing that day, such as the pressure drop in the choke on a day when the pressure at the top of the well was wrong.",
+        exact: "An input on the same day failed, is suspect or is missing. This covers the tubing pressure drop, oil rate, water cut and gas-oil ratio, and the choke pressure drop, which looks calculated from the wellhead pressure.",
         shape: { well: "F-12", channel: "dp_tubing", from: "2010-07-15", to: "2011-01-10", open: "2010-10-12" },
       },
       {

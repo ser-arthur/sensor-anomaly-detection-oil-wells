@@ -12,7 +12,8 @@ A reading's trust starts from whether it exists:
 
 Each rule finding adds a reason. A reading with a value takes the most serious
 trust among its reasons, in the order of TRUST. Calculated values are then
-checked against their inputs (rule R8). The reasons stay listed whatever the
+checked against their inputs (rule R8), and so is the file's choke pressure drop,
+which looks calculated from the wellhead pressure. The reasons stay listed whatever the
 trust, so anyone can see why.
 
 With events=True, the events layer adds the well events from the drilling
@@ -123,6 +124,28 @@ def _from_failed_input(days: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     return collect(frames)
 
 
+def _drop_from_bad_input(raw: pd.DataFrame) -> pd.DataFrame:
+    """R8: the choke pressure drops whose wellhead pressure that day failed or is suspect.
+
+    The file gives this drop as a reading, but its numbers look calculated: the
+    wellhead pressure minus the pressure beyond the choke, with the sign left off.
+
+    - On shut-in days it often equals the wellhead pressure to the last digit, which
+      two instruments can't do. The pressure beyond the choke then reads zero.
+    - The wellhead pressure minus the drop gives nearly the same pressure on every
+      well that flows that day, since they share the flow line beyond their chokes.
+    - On F-12 in June 2008 and F-14 in September 2009, the wellhead gauge dropped
+      out while the well flowed on, and the drop fell to the pressure beyond the
+      choke. An instrument across the choke would have kept its reading.
+
+    A drop with a flag of its own keeps that flag.
+    """
+    labels = raw.pivot(index=["well", "date"], columns="channel", values="trust")
+    hit = labels.index[(labels["dp_choke"] == VALID) & labels["whp"].isin(["suspect", "failed"])]
+    found = pd.DataFrame({"well": hit.get_level_values(0), "date": hit.get_level_values(1)})
+    return found.assign(channel="dp_choke", reason="drop_from_bad_input")
+
+
 def build(daily: pd.DataFrame | None = None, events: bool = False) -> pd.DataFrame:
     """The trust table for the whole record, from the rules alone or with the events layer."""
     days = days_with_derived(data.load_daily() if daily is None else daily)
@@ -131,6 +154,8 @@ def build(daily: pd.DataFrame | None = None, events: bool = False) -> pd.DataFra
     if events:
         findings = collect([findings, well_events.findings(days)])
 
+    raw = _apply(_base(days, raw_channels), findings)
+    findings = collect([findings, _drop_from_bad_input(raw)])
     raw = _apply(_base(days, raw_channels), findings)
     calculated = ["dp_tubing", *derived.DERIVED]
     calc = _apply(_base(days, calculated), collect([findings, _from_failed_input(days, raw)]))
