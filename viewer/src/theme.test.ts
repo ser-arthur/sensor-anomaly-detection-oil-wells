@@ -114,7 +114,7 @@ const apart = (a: string, b: string, vision: string) => {
 
 describe("the colours of each theme", () => {
   it("are all set by both themes", () => {
-    expect(dark.size).toBe(18);
+    expect(dark.size).toBe(17);
     expect([...light.keys()].sort()).toEqual([...dark.keys()].sort());
   });
 

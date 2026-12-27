@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from surveillance import alarms, change_scoring, changes, data, derived, events, records, trust
+from surveillance import alarms, change_scoring, changes, data, derived, events, productivity, records, trust
 from surveillance.rules import FAILED, REASONS, SUSPECT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -163,7 +163,16 @@ INDEX_META = {
     "kind": "index",
     "decimals": 1,
 }
-ALARM_DECIMALS = {INDEX: 2, "liquid_rate": 0, "drawdown": 0, "choke": 0, "water_cut": 1}
+ALARM_DECIMALS = {INDEX: 2, "liquid_rate": 0, "drawdown": 0, "choke": 0, "water_cut": 2}
+
+# The one label that the check gives. Where the bottom of the well is so close to the reservoir's pressure that the
+# check can't judge the well, the app calls the index suspect. The reason is filed under the check's name and address.
+SUDDEN_NAME = "Sudden changes"
+SHALLOW = {
+    "rule": alarms.SUDDEN,
+    "trust": SUSPECT,
+    "text": f"The downhole pressure is less than {changes.MIN_WINDOW_DRAWDOWN:.0f} bar below the reservoir's.",
+}
 
 # The readings counted on the health map. A value worked out from others would count their faults a second time.
 MAPPED = [c for c in CHANNEL_ORDER if c != "dp_tubing" and c not in derived.DERIVED]
@@ -185,9 +194,12 @@ def _channel_meta(name: str) -> dict:
 
 
 def _round(value: float, decimals: int) -> float | None:
+    """A value for the page. One too small for its decimals keeps a digit, since an exact zero can mean a fault."""
     if value is None or (isinstance(value, float) and math.isnan(value)):
         return None
     rounded = round(float(value), decimals)
+    if rounded == 0 and value != 0:
+        return float(f"{value:.1g}")
     return int(rounded) if decimals == 0 else rounded
 
 
@@ -340,14 +352,33 @@ def _runs(days: list[int]) -> list[list[int]]:
     return runs
 
 
+def reservoir_readings(days: pd.DataFrame, index: pd.DataFrame) -> list[list]:
+    """Where the reservoir pressure behind a well's index comes from.
+
+    It can be read only while the well is closed, and holds until a later reading takes its place. Each entry is the
+    first and last day with an index that rests on one reading, the pressure, and the day it was read.
+    """
+    closed = days[days["context"].isin(productivity.CLOSED) & ~days["pumped_in"]].set_index("date")["dhp"]
+    entries: list[list] = []
+    for row in index.itertuples():
+        read = closed.index[(closed.index <= row.date) & (closed == row.reservoir_pressure)][-1]
+        if entries and entries[-1][3] == read:
+            entries[-1][1] = row.date
+        else:
+            entries.append([row.date, row.date, row.reservoir_pressure, read])
+    return entries
+
+
 def change_data(table: pd.DataFrame, wells: dict[str, dict], reasons: list[str]) -> dict[str, dict]:
     """What the two change checks have to say about each producer: the index that one of them follows, the days each
     could judge, the alarms, and the crew's jobs on the well with their own words for each."""
     index = changes.days_with_index(table)
+    readings_of = productivity.valid_readings(table)
     judged = alarms.judged_days(table)
     raised = alarms.build(table)
     work = change_scoring.read_jobs()
-    valid, missing = (str(trust.TRUST.index(t)) for t in (trust.VALID, trust.MISSING))
+    valid, suspect, missing = (str(trust.TRUST.index(t)) for t in (trust.VALID, SUSPECT, trust.MISSING))
+    unmarked, shallow = reasons.index(""), reasons.index(changes.LOW_DRAWDOWN)
     out = {}
     for name, well in wells.items():
         start = pd.Timestamp(well["start"])
@@ -360,14 +391,18 @@ def change_data(table: pd.DataFrame, wells: dict[str, dict], reasons: list[str])
 
         own = index[index["well"] == name]
         values: list[float | None] = [None] * well["days"]
+        labels, why = [missing] * well["days"], [unmarked] * well["days"]
         for row in own.itertuples():
-            values[day_of(row.date)] = _round(getattr(row, INDEX), INDEX_META["decimals"])
+            day = day_of(row.date)
+            values[day] = _round(getattr(row, INDEX), INDEX_META["decimals"])
+            near = row.drawdown < changes.MIN_WINDOW_DRAWDOWN
+            labels[day], why[day] = (suspect, shallow) if near else (valid, unmarked)
         out[name] = {
-            "index": {
-                "v": values,
-                "t": "".join(missing if v is None else valid for v in values),
-                "r": [reasons.index("")] * well["days"],
-            },
+            "index": {"v": values, "t": "".join(labels), "r": why},
+            "reservoir": [
+                [day_of(first), day_of(last), _round(bar, DECIMALS.get("dhp", 2)), day_of(read)]
+                for first, last, bar, read in reservoir_readings(readings_of[readings_of["well"] == name], own)
+            ],
             "judged": {
                 check: _runs([day_of(date) for date in days.loc[days["well"] == name, "date"]])
                 for check, days in judged.items()
@@ -387,7 +422,7 @@ def change_data(table: pd.DataFrame, wells: dict[str, dict], reasons: list[str])
                     **{key: _round(getattr(a, key), 2) for key in ("level", "low", "high")},
                     "before": readings(a.before),
                     "after": readings(a.after),
-                    "gauge": a.check == alarms.SUDDEN or pd.notna(a.heavier),
+                    "heavier": _round(a.heavier, 1),
                 }
                 for a in raised[raised["well"] == name].itertuples()
             ],
@@ -476,7 +511,10 @@ def site_data(rules_only: pd.DataFrame, with_events: pd.DataFrame) -> tuple[dict
     wells = {w["name"]: {**w, "closed": closed_days(w)} for w in full["wells"]}
     field = {key: full[key] for key in FIELD_KEYS}
     field["channels"] = {**full["channels"], INDEX: INDEX_META}
-    for name, found in change_data(rules_only, wells, full["reason_sets"]).items():
+    field["rules"] = {**full["rules"], alarms.SUDDEN: SUDDEN_NAME}
+    field["reasons"] = {**full["reasons"], changes.LOW_DRAWDOWN: SHALLOW}
+    field["reason_sets"] = [*full["reason_sets"], changes.LOW_DRAWDOWN]
+    for name, found in change_data(rules_only, wells, field["reason_sets"]).items():
         index = found.pop(INDEX)
         if any(v is not None for v in index["v"]):
             wells[name]["channels"] = {**wells[name]["channels"], INDEX: index}

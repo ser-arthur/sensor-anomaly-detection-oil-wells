@@ -11,6 +11,7 @@ from surveillance import (
     changes,
     context,
     data,
+    derived,
     events,
     productivity,
     records,
@@ -42,6 +43,21 @@ def test_every_well_day_and_reading_is_in_the_page(payload, table):
             assert len(channel["v"]) == len(channel["t"]) == len(channel["r"]) == well["days"], name
         shown = sum(sum(v is not None for v in c["v"]) for c in well["channels"].values())
         assert shown == rows["value"].notna().sum()
+
+
+def test_a_value_on_the_page_is_zero_only_where_the_file_has_a_zero(payload, table):
+    assert [viewer._round(v, d) for v, d in ((0.0, 1), (0.0289, 1), (-0.0004, 2), (12.345, 1), (7.0, 0))] == [
+        *[0, 0.03, -0.0004, 12.3, 7]
+    ]
+    assert viewer._round(float("nan"), 1) is viewer._round(None, 1) is None
+    zeros = 0
+    for well in payload["wells"]:
+        own = table[table["well"] == well["name"]]
+        for name, channel in well["channels"].items():
+            shown = sum(v == 0 for v in channel["v"])
+            assert shown == own.loc[own["channel"] == name, "value"].eq(0).sum(), (well["name"], name)
+            zeros += shown
+    assert zeros == table["value"].eq(0).sum() > 10_000
 
 
 def test_the_page_carries_each_readings_trust_and_reasons(payload, table):
@@ -102,8 +118,8 @@ def test_the_app_data_is_a_field_file_and_one_file_per_well(site, payload):
     assert len({w["file"] for w in field["wells"]}) == len(data.WELLS)
     for listed, full in zip(field["wells"], payload["wells"]):
         well = wells[listed["name"]]
-        # The app's own file adds the days a well was closed, and what the two checks for changes found.
-        own = {k: v for k, v in well.items() if k not in ("closed", "judged", "alarms", "jobs")}
+        # The app's own file adds the days a well was closed, what the checks for changes found and what they rest on.
+        own = {k: v for k, v in well.items() if k not in ("closed", "judged", "alarms", "jobs", "reservoir")}
         readings = {name: channel for name, channel in well["channels"].items() if name != viewer.INDEX}
         assert own | {"channels": readings} == full
         assert {k: listed[k] for k in viewer.FIELD_WELL_KEYS} == {k: well[k] for k in viewer.FIELD_WELL_KEYS}
@@ -229,20 +245,49 @@ def day_of(well: dict, date) -> int:
 def test_the_index_in_the_app_is_the_one_the_check_follows(site, table):
     field, wells = site
     assert field["channels"][viewer.INDEX] == viewer.INDEX_META
-    days = changes.days_with_index(table).set_index(["well", "date"])["index"]
-    shown = 0
+    days = changes.days_with_index(table).set_index(["well", "date"])
+    shown, close = 0, {}
     for name, well in wells.items():
         if name not in days.index:
             assert name in ("F-5", "F-4") and viewer.INDEX not in well["channels"]
             continue
         channel = well["channels"][viewer.INDEX]
-        expected = {day_of(well, date): round(value, 1) for date, value in days[name].items()}
+        expected = {day_of(well, date): round(value, 1) for date, value in days["index"][name].items()}
         assert {day: v for day, v in enumerate(channel["v"]) if v is not None} == expected
-        labels = {field["trust"][int(t)]: v is None for t, v in zip(channel["t"], channel["v"], strict=True)}
-        assert labels == {trust.VALID: False, trust.MISSING: True}
-        assert {field["reason_sets"][r] for r in channel["r"]} == {""}
+        # The check can't judge a week with so little driving pressure, so a day with as little is suspect.
+        low = {day_of(well, date) for date, bar in days["drawdown"][name].items() if bar < changes.MIN_WINDOW_DRAWDOWN}
+        for day, (t, r) in enumerate(zip(channel["t"], channel["r"], strict=True)):
+            label = "suspect" if day in low else trust.VALID if day in expected else trust.MISSING
+            reason = changes.LOW_DRAWDOWN if day in low else ""
+            assert (field["trust"][int(t)], field["reason_sets"][r]) == (label, reason), (name, day)
         shown += len(expected)
+        close[name] = len(low)
     assert shown == 5179
+    assert close == {"F-12": 13, "F-14": 21, "F-11": 0, "F-15 D": 0, "F-1 C": 0}
+
+
+def test_the_reservoirs_pressure_in_the_app_is_the_one_the_index_rests_on(site, table):
+    _, wells = site
+    days = changes.days_with_index(table).set_index(["well", "date"])
+    readings = table[table["channel"] == "dhp"].set_index(["well", "date"])
+    entries = {}
+    for name, well in wells.items():
+        runs = well["reservoir"]
+        entries[name] = len(runs)
+        assert all(last < first for (_, last, *_), (first, *_) in zip(runs, runs[1:])), name
+        covered = 0
+        for first, last, bar, read in runs:
+            own = [date for date in days.loc[name].index if first <= day_of(well, date) <= last]
+            assert (day_of(well, own[0]), day_of(well, own[-1])) == (first, last), (name, first)
+            assert days.loc[name].loc[own, "reservoir_pressure"].round(2).eq(bar).all(), (name, first)
+            covered += len(own)
+            # It was read on a day of the year before on which the well was closed.
+            reading = readings.loc[(name, pd.Timestamp(well["start"]) + pd.Timedelta(days=read))]
+            assert last - 365 <= read <= first and round(reading["value"], 2) == bar, (name, first)
+            assert reading["trust"] == trust.VALID, (name, first)
+            assert reading["context"] in (context.SHUT_IN, context.BEFORE_START), (name, first)
+        assert covered == (len(days.loc[name]) if name in days.index else 0), name
+    assert entries == {"F-12": 4, "F-14": 17, "F-11": 7, "F-15 D": 3, "F-1 C": 4, "F-5": 0, "F-4": 0}
 
 
 def test_the_days_each_check_could_judge_are_in_the_app(site, table):
@@ -282,10 +327,11 @@ def test_the_alarms_in_the_app_are_the_ones_the_checks_raised(site, raised):
             assert all(a[side][c] == pytest.approx(values[c], abs=0.501) for c in values), where
         # Rounding never puts the circle of an alarm inside the range that it left.
         assert not a["low"] <= a["level"] <= a["high"], where
-    assert [(w["name"], a["raised"]) for w, a in shown if not a["gauge"]] == [
-        ("F-12", day_of(wells["F-12"], "2015-07-20")),
-        ("F-12", day_of(wells["F-12"], "2016-03-04")),
-    ]
+    weighed = {(row.well, row.raised): row.heavier for row in raised.itertuples() if pd.notna(row.heavier)}
+    assert len(weighed) == 7
+    assert {(w["name"], a["raised"]): a["heavier"] for w, a in shown if a["heavier"] is not None} == {
+        (well, day_of(wells[well], date)): round(value, 1) for (well, date), value in weighed.items()
+    }
     assert field["alarms"] == [
         {
             "well": row.well,
@@ -526,14 +572,14 @@ def test_the_figures_on_the_first_page_are_held_by_the_data(table, planted, revi
     checks["flags the agents confirmed"] = f"Review by {agents} AI agents {a}% and {b}% of flags confirmed" in page
     checks["valid readings, agents"] = (
         sound(reviewed, "a") == sound(reviewed, "b") == (80, 80)
-        and "Neither found a fault in a reading labelled valid." in page
+        and "Neither found a fault among those labelled valid." in page
     )
     fine, valid = sound(reviewed, "engineer")
     checks["the author's check"] = (
         fine == valid == 18
         and f"{percent(*confirmed(reviewed, 'engineer'))}% of flags confirmed The study's author" in page
         and "judged a small random sample" in page
-        and "No fault was found in the readings labelled valid." in page
+        and "No fault was found among those labelled valid." in page
     )
     crew = records.read_records()
     test = crew[crew["used_in_rule"] == "no"]
@@ -581,18 +627,14 @@ def test_the_figures_on_the_evidence_page_are_held_by_their_sources(table, plant
     } and sound(reviewed, "a") == sound(reviewed, "b")
     checks["agents' answer"] = (
         fine == valid
-        and f"The agents confirmed {a}% and {b}% of the flags, and found no fault in the readings labelled valid."
+        and f"In a sample of readings, the agents confirmed {a}% and {b}% of the flags, "
+        "and found no fault among those labelled valid."
         in page
     )
     keys = ["well", "date", "channel"]
     checks["the second round's readings"] = (
         review.read_sample().merge(reviewed, on=keys).empty
         and "The bars show the second round, on new readings." in page
-    )
-    checks["flags left out"] = (
-        review.group_of("dhp", "failed_gauge") == review.CERTAIN
-        and review.CERTAIN not in set(reviewed["group"])
-        and "Flags that leave nothing to judge, such as years of zeros from a failed sensor, were left out." in page
     )
     r3 = reviewed[reviewed["group"].str.startswith("R3")]
     doubted = {who: r3[r3[who] != "data_fault"] for who in ("a", "b")}
@@ -615,13 +657,6 @@ def test_the_figures_on_the_evidence_page_are_held_by_their_sources(table, plant
         "for a well that isn't flowing."
         in page
     )
-    seen = r2[r2["engineer"].notna()]
-    checks["the engineer settles it"] = (
-        0 < len(seen) < len(r2)
-        and seen["engineer"].eq("data_fault").all()
-        and seen["b"].ne("data_fault").any()
-        and "The engineer, whose review is below, checked some of these and sided with Agent A." in page
-    )
 
     yes, (fine, valid) = percent(*confirmed(reviewed, "engineer")), sound(reviewed, "engineer")
     checks["engineer's bars"] = bars("ENGINEER") == {
@@ -630,8 +665,8 @@ def test_the_figures_on_the_evidence_page_are_held_by_their_sources(table, plant
     }
     checks["engineer's answer"] = (
         fine == valid
-        and f"The engineer confirmed {yes}% of the flags in a small random sample, "
-        "and found no fault in the readings labelled valid."
+        and f"In a small random sample, the engineer confirmed {yes}% of the flags, "
+        "and found no fault among the readings labelled valid."
         in page
     )
     checks["engineer's sample"] = (
@@ -666,11 +701,11 @@ def test_the_figures_on_the_evidence_page_are_held_by_their_sources(table, plant
         and list(hours["value"]) == [0]
         and "The one label they disagree with is on F-1 C." in page
     )
-    held(checks, 19)
+    held(checks, 17)
 
 
 def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
-    page = app_text("src/rules.ts")
+    page = app_text("src/rulebook.ts")
     fifth = {5.0: "a fifth"}[instruments.RATIO]
     tenth = {0.1: "a tenth"}[volumes.SMALL_SHARE]
     half = {0.5: "half"}[volumes.WARM_SHARE]
@@ -705,7 +740,7 @@ def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
         f"{instruments.MIN_CHANGE['gas']:,.0f} Sm³ of gas",
         "R10 hours": f"The day has {instruments.MIN_HOURS:.0f} hours or more",
         "R11": f"{wells} or more wells repeat every working pressure and temperature from the day before, to 0.001",
-        "R11 in short": f"{wells} or more wells repeat every reading from the day before.",
+        "R11 in short": f"{wells} or more wells repeat every pressure and temperature from the day before.",
         "R12": f"to within {allocation.MATCH:.2%}",
         "R13": f"moves by more than {shifts.STEP:.0f} bar between the week before an outage and the week after, "
         f"with the choke within {shifts.CHOKE_STEADY:.0f} points and the oil rate within {shifts.RATE_STEADY:.0%}",
@@ -716,26 +751,61 @@ def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
 
 def test_the_limits_in_the_reasons_are_the_ones_the_rules_use(table):
     page = app_text("src/words.ts")
+    least = 10**-gauge.HELD_DECIMALS
+    passed = table[table["channel"].isin(gauge.HELD_CHANNELS) & table["trust"].eq(trust.VALID)]
+    passed = passed[passed["value"].abs() >= gauge.HELD_FLOOR].sort_values(["well", "channel", "date"])
+    steps = passed.groupby(["well", "channel"])[["date", "value"]].diff()
+    steps = steps.loc[steps["date"] == pd.Timedelta(days=1), "value"].abs()
+    assert len(steps) > 30_000 and (steps > least).mean() > 0.97
     assert gauge.FLAT_DAYS == 14 and gauge.BURST_GAP_DAYS == 30 and gauge.BURST_MAX_DAYS <= 7
     values = table.pivot(index=["well", "date"], columns="channel", values="value")
     full_day = (values["oil_rate"] * values["hours"] / values["oil"]).median()
     closed, open_ = re.findall(r"\d+", REASONS["choke_range"].text)
     limits = {
-        "held value": f"The value is the same, to {10**-gauge.HELD_DECIMALS:g}, as on the days before it.",
+        "held value": f"The value is within {least:g} of the day before it. "
+        "A working gauge nearly always moves by more than that.",
         "flat value": f"The pressure stays within {gauge.FLAT_BAND:g} bar for two weeks or more.",
         "burst": "one of a few days of readings with a month or more of nothing on either side",
         "cold": f"The gauge reads more than {gauge.COLD_MARGIN:.0f} °C colder than usual",
         "volume": f"The volume is more than {NUMBERS[int(instruments.RATIO)]} times the usual, or under a fifth of it",
-        "field": f"{NUMBERS[holds.MIN_WELLS].capitalize()} or more wells repeated every working reading",
+        "field": f"{NUMBERS[holds.MIN_WELLS].capitalize()} or more wells repeated every pressure and temperature "
+        "from the day before.",
         "shift": f"the gauge came back more than {shifts.STEP:.0f} bar off",
         "choke": f"A choke can't be less than {closed}% or more than {open_}% open.",
-        "oil rate": f"The day's oil, scaled to {full_day:.0f} hours on stream",
+        "oil rate": f"The day's oil, scaled up to {full_day:.0f} hours.",
+        "driving pressure": f"less than {changes.MIN_WINDOW_DRAWDOWN:.0f} bar below the pressure in the reservoir.",
     }
-    held({name: words in page for name, words in limits.items()}, 9)
+    held({name: words in page for name, words in limits.items()}, 10)
+
+
+def test_the_app_names_the_readings_that_each_calculated_one_comes_from():
+    page = app_text("src/words.ts")
+    named = re.findall(r"(\w+): \[([^\]]*)\]", re.search(r"export const INPUTS[^{]*\{(.*?)\};", page).group(1))
+    own = {channel: set(re.findall(r'"(\w+)"', inputs)) for channel, inputs in named}
+    index = own.pop("index")
+    assert own == {channel: set(inputs) for channel, inputs in derived.INPUTS.items()}
+    assert index == set(productivity.READINGS) - {"hours"}
+    assert productivity.RESERVOIR_DAYS == 365
+    assert "so each value rests on the highest such reading of the past year." in page
+
+
+def test_the_water_that_the_volume_rule_leaves_out_is_as_the_app_says(days):
+    """F-12's water of 21 November 2008 is as far off as the next day's, on a day that the choke had been moved."""
+    page = app_text("src/words.ts")
+    own = days[(days["well"] == "F-12") & (days["hours"] >= instruments.MIN_HOURS)].set_index("date").sort_index()
+    rate = own["water"] * 24 / own["hours"]
+    values = own[["choke", "wht"]].assign(water=rate)
+    usual = values.rolling(instruments.WINDOW, center=True, min_periods=instruments.MIN_DAYS).median()
+    odd, flagged = (pd.Timestamp(f"2008-11-{day}") for day in (21, 22))
+    assert (values["water"] / usual["water"])[[odd, flagged]].gt(instruments.RATIO).all()
+    off = (values - usual).abs()[["choke", "wht"]] > [instruments.CHOKE_STEADY, instruments.WHT_STEADY]
+    assert off.loc[odd].all() and not off.loc[flagged].any()
+    says = "The rule leaves this day out, because the choke and the temperature at the top of the well had moved too."
+    assert says in page
 
 
 def test_the_crews_rules_cover_the_readings_and_days_the_rules_page_names():
-    page = app_text("src/rules.ts")
+    page = app_text("src/rulebook.ts")
     assert {(reason, side, *channels) for reason, channels, side in events.EFFECTS.values()} == {
         ("no_tree", "before", "whp", "wht"),
         ("no_tree", "after", "whp", "wht"),
@@ -857,18 +927,18 @@ def test_the_results_of_the_alarms_on_the_evidence_page_are_held_by_their_source
         and f"The check for water found all {NUMBERS[len(marked)]} rises that both agents marked." in page
     )
     alone = raised["behind"].eq(alarms.NOTHING).groupby(raised["check"]).mean()
-    checks["no other evidence"] = (
+    checks["raised by the check alone"] = (
         alone[alarms.SUDDEN] == pytest.approx(2 / 3, abs=0.06)
         and alone[alarms.WATER] == pytest.approx(1 / 2, abs=0.06)
-        and "About two thirds of the alarms for sudden changes and half of those for water have no other evidence, "
-        "and most of these sudden changes are probably false alarms."
+        and "About two thirds of the alarms for sudden changes and half of those for water were raised by the check "
+        "alone, and most of these sudden changes are probably false alarms."
         in page
     )
     held(checks, 5)
 
 
 def test_the_limits_of_the_two_checks_on_the_rules_page_are_the_ones_they_use():
-    page = app_text("src/rules.ts")
+    page = app_text("src/rulebook.ts")
     s = water.SETTINGS
     assert changes.NOISE_WINDOWS == s.usual_days == 365
     assert (changes.DAYS_BEFORE, changes.DAYS_AFTER) == (14, 7)
@@ -899,48 +969,114 @@ def test_the_limits_of_the_two_checks_on_the_rules_page_are_the_ones_they_use():
     held({name: words in page for name, words in limits.items()}, 9)
 
 
-def test_what_the_app_says_about_single_alarms_is_held_by_the_records(raised, jobs, table):
+@pytest.fixture(scope="module")
+def by_day(table) -> pd.DataFrame:
+    """The value of every reading, with a row for each day of each well."""
+    return table.pivot(index=["well", "date"], columns="channel", values="value")
+
+
+@pytest.fixture(scope="module")
+def by_name(raised) -> dict[tuple[str, str], tuple]:
+    """Each alarm, by its well and the day it was raised."""
+    return {(a.well, f"{a.raised:%Y-%m-%d}"): a for a in raised.itertuples()}
+
+
+def test_what_the_app_says_about_the_alarms_after_the_crews_work_is_held_by_the_records(by_name, by_day, jobs, table):
     page = app_text("src/alarms.ts")
-    values = table.pivot(index=["well", "date"], columns="channel", values="value")
     index = changes.days_with_index(table).set_index(["well", "date"])["index"]
-    alarm = {(a.well, f"{a.raised:%Y-%m-%d}"): a for a in raised.itertuples()}
     work = change_scoring.read_jobs().groupby("job")["work"].agg(set)
+    cut = by_day["water_cut"]
+    checks = {}
+    oil, water_rate = (by_day.loc["F-11", c] for c in ("oil", "water"))
+    checks["F-11's new holes in April 2016"] = (
+        work["F-11 April 2016"] == {"perforated", "straddle set"}
+        and oil["2016-04-19"] < 0.6 * oil["2016-04-15"]
+        and water_rate["2016-04-19"] > 1.3 * water_rate["2016-04-15"]
+        and "The new holes had probably given too much water." in page
+    )
+    before, after = cut["F-15 D"]["2015-07-01":"2015-07-17"], cut["F-15 D"]["2015-08-16":"2015-08-31"]
+    checks["water through F-15 D's new holes"] = (
+        work["F-15 D August 2015"] == {"perforated"}
+        and before.max() < 10
+        and after.min() > 25
+        and "Water probably came in through the new holes." in page
+    )
+    settled = {
+        ("F-15 D", "2015-08-19", "2015-10-01", "2015-10-31"): (2.7, 3, "In October it was still almost three times"),
+        ("F-1 C", "2015-01-05", "2015-03-01", "2015-05-31"): (2, 3, "In the spring it was still more than twice"),
+    }
+    for (well, day, first, last), (low, high, says) in settled.items():
+        own, days = by_name[well, day], index[well][first:last]
+        checks[f"{well} after the work"] = (
+            own.behind == alarms.JOB
+            and len(days) >= 29
+            and low < days.median() / own.before["index"] < high
+            and days.median() < own.after["index"]
+            and f"Productivity came down again as the well settled. {says} as high as before the work." in page
+        )
+    held(checks, 4)
+
+
+def test_what_the_app_says_about_the_alarms_with_no_work_behind_them_is_held_by_the_records(
+    by_name, by_day, jobs, table
+):
+    page = app_text("src/alarms.ts")
+    index = changes.days_with_index(table).set_index(["well", "date"])["index"]
+    work = change_scoring.read_jobs().groupby("job")["work"].agg(set)
+    cut = by_day["water_cut"]
+    pumped = by_day["wi"].groupby("date").sum(min_count=1)
+    fluid = water.flowing_days(table)
     checks = {}
 
-    reports = records.read_report_days()
-    unexplained = [
-        a for a in raised.itertuples() if a.behind != alarms.JOB and (a.check, a.behind) != ("water", "marked")
-    ]
-    reported = {
-        (a.well, f"{a.raised:%Y-%m-%d}"): set(
-            reports.loc[(reports["well"] == a.well) & reports["date"].between(a.compared[0][0], a.raised), "date"]
-        )
-        for a in unexplained
-    }
-    logged = jobs.loc["F-14 March 2009"]
-    checks["no report from the crew, but for a job that only ran instruments"] = (
-        len(reported) == 19
-        and [where for where, days in reported.items() if days] == [("F-14", "2009-04-02")]
-        and logged["kind"] == change_scoring.LOGGING
-        and {logged["first"], logged["last"]} <= reported["F-14", "2009-04-02"]
-        and page.count("The crew wrote no report at the time") == 2
-        and "The crew had run instruments through the well" in page
-    )
-    early = productivity.build(table).set_index(["well", "date"]).loc["F-14"]["2009-01-01":"2009-04-02"]
-    checks["the reservoir's pressure on F-14"] = (
-        (early["dhp"] > early["reservoir_pressure"]).sum() >= 5
-        and early["reservoir_pressure"].nunique() == 1
-        and "That pressure had probably risen since it was last measured, so the values of early 2009 are unreliable."
+    before, after = cut["F-12"]["2014-11-01":"2014-11-25"], cut["F-12"]["2015-01-05":"2015-07-31"]
+    judged = water.check(fluid).set_index(["well", "date"]).loc["F-12"]
+    checks["F-12 sealed off and opened"] = (
+        work["F-12 November 2014"] == {"plug set", "perforated"}
+        and before.median() > 95
+        and after[:14].median() < 25
+        and after.resample("MS").median().is_monotonic_increasing
+        and [round(judged["high"][day]) for day in ("2015-01-05", "2015-07-16", "2015-07-20")] == [97, 96, 60]
+        and "Water had been rising since January 2015, in a new part of the well that the crew opened "
+        "in November 2014. The alarm came late, because until then the check compared the well "
+        "with the 96% of water that it gave before that work."
         in page
     )
-    months = values.loc["F-14", "water_cut"]["2010-01-01":"2010-05-31"].resample("MS").median()
-    came = alarm["F-14", "2009-06-23"].begins.year
+    drive = productivity.build(table).set_index(["well", "date"])
+    early = drive.loc["F-14"]["2009-01-01":"2009-04-02"]
+    closed = by_day.loc["F-14"].loc[by_day.loc["F-14", "hours"] == 0, "dhp"]
+    moved = by_day.loc[["F-12", "F-14"]].groupby("well").diff().xs(pd.Timestamp("2009-01-15"), level="date")
+    checks["F-14 in January 2009"] = (
+        (early["dhp"] > early["reservoir_pressure"]).sum() >= 5
+        and early["reservoir_pressure"].unique() == [closed["2008-07-12"]]
+        and [round(moved["oil"][well], -1) for well in ("F-14", "F-12")] == [620, -740]
+        and moved[["dhp", "whp", "choke"]].abs().max().max() < 1.5
+        and "Productivity is worked out from the pressure in the reservoir, which can be measured only while the well "
+        "is closed. That pressure had probably risen since it was last measured, in July 2008, so productivity looked "
+        "higher than it was. Part of the rise comes from the volumes: on 15 January F-14 was given about 620 Sm³ more "
+        "oil a day and F-12 about 740 less, while the pressures hardly moved."
+        in page
+    )
+    stopped = pumped["2009-01-01":"2009-03-31"].fillna(0)
+    checks["F-14 in March 2009"] = (
+        list(stopped.index[stopped == 0]) == list(pd.date_range("2009-03-10", "2009-03-27"))
+        and closed["2009-03-26":"2009-03-28"].between(263.6, 264.4).all()
+        and len(closed["2009-03-26":"2009-03-28"]) == 3
+        and early["dhp"]["2009-02-01":"2009-03-08"].max() > 275
+        and by_name["F-14", "2009-04-02"].after["index"] / index["F-14"]["2009-01-01":"2009-01-12"].median()
+        == pytest.approx(1, abs=0.1)
+        and "No water was pumped in from 10 to 27 March 2009, the pressure fell again, and productivity came back to "
+        "about where it had been in early January."
+        in page
+    )
+    months = cut["F-14"]["2010-01-01":"2010-05-31"].resample("MS").median()
+    came = by_name["F-14", "2009-06-23"].begins.year
     checks["F-14 at half water"] = (
         len(months) == 5
         and months.between(45, 55).all()
-        and f"It had come in during {came}, and was rising again after some months at about half of the liquid." in page
+        and f"The water had come in during {came}, and was rising again after some months at about half of the liquid."
+        in page
     )
-    f14 = alarm["F-14", "2012-10-25"]
+    f14 = by_name["F-14", "2012-10-25"]
     checks["F-14 with its choke at half"] = (
         f14.before["choke"] == 100
         and 45 < f14.after["choke"] < 50
@@ -950,110 +1086,208 @@ def test_what_the_app_says_about_single_alarms_is_held_by_the_records(raised, jo
         "from less driving pressure."
         in page
     )
-    may = [alarm["F-14", "2014-05-15"], alarm["F-11", "2014-05-14"]]
-    hours = pd.DataFrame({a.well: values.loc[a.well, "hours"]["2014-05-07":"2014-05-09"] for a in may})
-    checks["both wells in May 2014"] = (
-        all(a.change < 0 for a in may)
-        and (hours.iloc[0] == 24).all()
-        and (hours.iloc[1:] < 24).all(axis=None)
-        and "in the same week, after both wells had stopped for some hours on 8 and 9 May 2014" in page
-        and page.count("both(") == 2
+    injectors = table.loc[table["role"] == "injector", "well"].unique()
+    ran = by_day["hours"].unstack("well")[injectors]["2014-04-20":"2014-05-26"].sum(axis=1)
+    closed = ran.index[ran == 0]
+    may = [by_name["F-14", "2014-05-15"], by_name["F-11", "2014-05-14"]]
+    checks["no water pumped in before both alarms of May 2014"] = (
+        sorted(injectors) == ["F-4", "F-5"]
+        and list(closed) == list(pd.date_range("2014-05-09", "2014-05-13"))
+        and pumped[closed].max() < 1
+        and pumped["2014-04-20":"2014-05-07"].min() > 10_000
+        and all(a.change < 0 and a.behind == alarms.NOTHING for a in may)
+        and f"The {NUMBERS[len(injectors)]} wells that pump water into the reservoir were closed "
+        f"from {closed[0].day} to {closed[-1].day} May 2014"
+        in page
+        and page.count("${STOPPED}") == 2
+        and "Productivity fell on F-11 in the same week." in page
+        and "Productivity fell on F-14 in the same week, so the two alarms may share that cause." in page
     )
-    f11 = index["F-11"]
-    choke = values.loc["F-11", "choke"]["2015-03-14":"2015-03-16"]
+    usual, then = pumped["2015-01-01":"2015-02-03"].median(), pumped["2015-02-08":"2015-02-14"].median()
+    checks["more water pumped in before F-14's alarm of February 2015"] = (
+        by_name["F-14", "2015-02-24"].behind == alarms.NOTHING
+        and then / usual == pytest.approx(2, abs=0.1)
+        and "About twice as much water as before was pumped into the reservoir in the second week of February 2015"
+        in page
+    )
+
+    def together(channel: str, wells: list[str], first: str, last: str) -> pd.Series:
+        """On which days the wells' volumes rose or fell by the same share of the day before, to 0.2%."""
+        own = by_day[channel].unstack("well")[wells]
+        moved = (own / own.shift())[first:last]
+        return moved.max(axis=1) - moved.min(axis=1) < 0.002
+
+    usual, more = pumped["2015-12-01":"2016-01-02"].median(), pumped["2016-01-05":"2016-01-12"]
+    checks["more water pumped in before F-14's alarm of January 2016"] = (
+        by_name["F-14", "2016-01-16"].behind == alarms.NOTHING
+        and len(more) == 8
+        and more.min() / usual > 1.45
+        and 1.5 < more.mean() / usual < 1.7
+        and pumped["2016-01-13":"2016-01-19"].max() < usual
+        and "From 5 to 12 January 2016 the water pumped into the reservoir went up by more than half" in page
+    )
+    late = by_name["F-12", "2016-03-04"]
+    spring = together("water", ["F-11", "F-12", "F-14", "F-15 D"], "2016-02-22", "2016-03-11")
+    field = by_day[["oil", "water"]].groupby("date").sum()
+    share = 100 * field["water"] / field.sum(axis=1)
+    checks["the field's water in early 2016"] = (
+        late.behind == alarms.NOTHING
+        and len(spring) == 19
+        and spring.all()
+        and [round(share[slice(*window)].median()) for window in late.compared] == [76, 83]
+        and "The field as a whole gave more water: it went from 76% to 83% of the field's liquid over the same time. "
+        "From 22 February to 11 March 2016 the recorded water of F-12 and three other wells rose or fell by the same "
+        "percentage every day, since each well's volume is its share of the field's total."
+        in page
+    )
+    both = (by_day["oil"] + by_day["water"]).unstack("well")["2012-10-20":"2012-10-22"][["F-12", "F-14"]]
+    swapped = both.iloc[:2] / both.iloc[2]
+    still = by_day.loc["F-14", ["dhp", "choke"]]["2012-10-20":"2012-10-22"]
+    checks["F-14's flow counted for F-12 in October 2012"] = (
+        swapped["F-14"].lt(0.6).all()
+        and swapped["F-12"].gt(1.2).all()
+        and (both.sum(axis=1) / both.sum(axis=1).iloc[2] - 1).abs().max() < 0.1
+        and (still.max() - still.min()).le(pd.Series({"dhp": 0.5, "choke": 2.5})).all()
+        and by_name["F-14", "2012-10-25"].raised > both.index[2]
+        and "On 20 and 21 October, just before the change shows, part of its flow was probably counted for F-12."
+        in page
+    )
+    opened = by_day.loc["F-11"]["2014-08-15":"2014-09-10"]
+    shut = opened.index[opened["hours"] == 0]
+    slow = opened["choke"]["2014-08-25":"2014-09-02"] / opened["choke"]["2014-08-18"]
+    gave = index["F-11"]
+    checks["F-11 opened again in August 2014"] = (
+        by_name["F-11", "2014-08-30"].change < 0
+        and list(shut) == list(pd.date_range("2014-08-20", "2014-08-24"))
+        and slow.between(0.45, 0.65).all()
+        and opened["choke"]["2014-09-03"] > 1.4 * opened["choke"]["2014-09-02"]
+        and gave["2014-09-04"] > gave["2014-08-15":"2014-08-18"].median() > gave["2014-08-30"]
+        and drive.loc["F-11"]["reservoir_pressure"]["2014-08-26":"2014-08-31"].unique()
+        == [by_day.loc["F-11", "dhp"]["2013-09-01"]]
+        and f"The well had been closed for {NUMBERS[len(shut)]} days, and was opened again with the choke, the valve "
+        "that controls the flow, only about half as far open as before. With less flow the value depends more on the "
+        "pressure in the reservoir, and the reading used for that was a year old. The choke was opened further on "
+        "3 September, and productivity was back up the next day."
+        in page
+    )
+    f11 = by_day.loc["F-11"]["2015-03-14":"2015-03-16"]
     checks["F-11 in March 2015"] = (
         change_scoring.SEEN_BEFORE == {("F-11", "2015-03")}
-        and [round(f11[f"2015-03-{day}"]) for day in (14, 16)] == [19, 33]
-        and choke.between(21, 23).all()
+        and [round(index["F-11"][f"2015-03-{day}"]) for day in (14, 16)] == [19, 33]
+        and [round(f11["whp"][f"2015-03-{day}"]) for day in (14, 16)] == [40, 52]
+        and f11["choke"].between(21, 23).all()
         and 'SEEN = new Set(["F-11 March 2015"])' in page
         and "They had seen this change mentioned before they began, so their marks count for less." in page
-        and "Productivity rose from 19 to 33 in two days" in page
-        and "stayed about 22% open." in page
+        and "Productivity rose within two days, while the choke, the valve that controls the flow, "
+        "stayed about 22% open. Wellhead pressure rose from 40 to 52 bar at the same time."
+        in page
     )
-    july = values.loc["F-11", ["water_cut", "dhp", "whp"]]["2015-07-01":"2015-07-02"].diff().iloc[1]
-    fluid = water.flowing_days(table)
-    fluid = fluid.assign(weight=water.weight(fluid)).set_index(["well", "date"])["weight"]["F-11"]
-    months = fluid["2015-03-01":"2015-08-31"].resample("MS").median()
+    july = by_day.loc["F-11", ["water_cut", "dhp", "whp"]]["2015-07-01":"2015-07-02"].diff().iloc[1]
+    heavy = fluid.assign(weight=water.weight(fluid)).set_index(["well", "date"])["weight"]["F-11"]
+    months = heavy["2015-03-01":"2015-08-31"].resample("MS").median()
     checks["F-11's water in July 2015"] = (
         july["water_cut"] > 8
         and july[["dhp", "whp"]].abs().max() < 1.5
         and months.is_monotonic_increasing
-        and "The fluid in the well had been getting heavier for months, which is what water does." in page
-        and "then jumped in a single day in July, while the pressures hardly moved." in page
+        and "The fluid in the well had been getting heavier for months, and water is heavier than oil. "
+        "The recorded share of water then jumped in a single day in July, while the pressures hardly moved."
+        in page
     )
-    oil, water_rate = (values.loc["F-11", c] for c in ("oil", "water"))
-    checks["F-11's new holes in April 2016"] = (
-        work["F-11 April 2016"] == {"perforated", "straddle set"}
-        and oil["2016-04-19"] < 0.6 * oil["2016-04-15"]
-        and water_rate["2016-04-19"] > 1.3 * water_rate["2016-04-15"]
-        and "The new holes had probably given too much water." in page
+    shared = app_text("../docs/how-it-works.md")
+    checks["the volumes are shared out"] = (
+        "volumes are measured for the field as a whole and then shared out between the wells by calculation" in shared
+        and not by_name["F-15 D", "2014-11-21"].confirmed
+        and "The field's total is shared out between the wells by calculation" in page
     )
-    before, after = (values.loc["F-12", "water_cut"][days] for days in (slice("2014-11-01", "2014-11-25"), "2015-01"))
-    checks["F-12 sealed off and opened"] = (
-        work["F-12 November 2014"] == {"plug set", "perforated"}
-        and before.median() > 95
-        and after.median() < 40
-        and "In November 2014 the crew sealed off the part of the well that gave water and opened a new part" in page
-    )
-    before, after = (
-        values.loc["F-15 D", "water_cut"][days]
-        for days in (slice("2015-07-01", "2015-07-17"), slice("2015-08-16", "2015-08-31"))
-    )
-    checks["water through F-15 D's new holes"] = (
-        work["F-15 D August 2015"] == {"perforated"}
-        and before.max() < 10
-        and after.min() > 25
-        and "Water probably came in through the new holes." in page
-    )
-    settled = {
-        ("F-15 D", "2015-08-19", "2015-10-01", "2015-10-31"): (
-            2.7,
-            3,
-            "in October it was still almost three times as high",
-        ),
-        ("F-1 C", "2015-01-05", "2015-03-01", "2015-05-31"): (
-            2,
-            3,
-            "in the spring it was still more than twice as high",
-        ),
-    }
-    for (well, day, first, last), (low, high, says) in settled.items():
-        own, days = alarm[well, day], index[well][first:last]
-        checks[f"{well} after the work"] = (
-            own.behind == alarms.JOB
-            and len(days) >= 29
-            and low < days.median() / own.before["index"] < high
-            and days.median() < own.after["index"]
-            and f"Productivity then came down as the well settled, and {says} as before the work." in page
-        )
-    rested = raised[(raised["beside"] == change_scoring.RESTART) & (raised["change"] > 0)]
+    rested = [a for a in by_name.values() if a.beside == change_scoring.RESTART and a.change > 0]
     checks["rises after a rest"] = (
         len(rested) == 4
-        and rested["behind"].eq(alarms.NOTHING).all()
-        and not rested["confirmed"].any()
+        and all(a.behind == alarms.NOTHING and not a.confirmed for a in rested)
         and "productivity is higher for a few days after a well has been closed." in page
+    )
+    held(checks, 15)
+
+
+def test_what_the_app_says_stands_behind_an_alarm_is_held_by_the_records(raised, by_day, jobs, table):
+    page = app_text("src/alarms.ts")
+    checks = {}
+    reports = records.read_report_days()
+    unexplained = raised[
+        (raised["behind"] != alarms.JOB) & ~((raised["check"] == alarms.WATER) & (raised["behind"] == alarms.MARKED))
+    ]
+    reported = {
+        (a.well, f"{a.raised:%Y-%m-%d}"): set(
+            reports.loc[(reports["well"] == a.well) & reports["date"].between(a.compared[0][0], a.raised), "date"]
+        )
+        for a in unexplained.itertuples()
+    }
+    logged = jobs.loc["F-14 March 2009"]
+    checks["no report from the crew, but for a job that only ran instruments"] = (
+        len(reported) == 19
+        and [where for where, days in reported.items() if days] == [("F-14", "2009-04-02")]
+        and logged["kind"] == change_scoring.LOGGING
+        and {logged["first"], logged["last"]} <= reported["F-14", "2009-04-02"]
+        and page.count("No rig was working on the well at the time, so there is no report.") == 1
+        and "The crew had run instruments through the well" in page
+    )
+    alone = raised[raised["behind"] == alarms.NOTHING]
+    marks = pd.concat([change_scoring.read_marks(agent) for agent in change_scoring.MARKS_PATHS])
+    quarter = pd.Timedelta(days=90)
+    near = [
+        marks[(marks["well"] == a.well) & (marks["start"] <= a.last) & (marks["end"] >= a.raised - quarter)]
+        for a in alone.itertuples()
+    ]
+    checks["no mark from either agent"] = (
+        len(near) == 17
+        and len(marks) == 26
+        and all(own.empty for own in near)
+        and page.count("Neither of the two AI agents who went through the same readings marked a change.") == 2
     )
     f5 = table[(table["well"] == "F-5") & (table["channel"] == "dhp")]
     checks["F-5 has no downhole gauge"] = (
         f5["trust"].eq(trust.NOT_FITTED).all() and "One needs a downhole gauge, which ${w.name} never had" in page
     )
+    rises = raised[raised["check"] == alarms.WATER]
+    unweighed = rises[rises["heavier"].isna()]
+    zero = by_day["dhp"]["F-12"]["2010-10-12":]
+    checks["the alarms that rest on volumes"] = (
+        [(a.well, a.raised.year) for a in unweighed.itertuples()] == [("F-12", 2015), ("F-12", 2016)]
+        and zero.dropna().eq(0).all()
+        and "The downhole gauge had failed by then, so the alarm rests on the recorded volumes alone." in page
+    )
+    checks["the fluid grew heavier"] = (
+        rises["heavier"].count() == 7
+        and rises["heavier"].min() > 4
+        and "The fluid in the well became heavier by" in page
+        and "the fluid's weight drifts by a few bar for other reasons" in app_text("../docs/how-it-works.md")
+        and "but the weight drifts by a few bar for other reasons too." in page
+    )
+    held(checks, 5)
+
+
+def test_the_days_and_ranges_on_an_open_alarm_are_the_ones_the_checks_use():
+    page = app_text("src/alarms.ts")
+    checks = {}
     spans = dict(re.findall(r"(\w+): (\d+)", re.search(r"SPAN: [^{]*\{([^}]*)\}", page).group(1)))
+    s = water.SETTINGS
     checks["the days of the bold line"] = (
-        spans == {alarms.SUDDEN: str(changes.DAYS_AFTER), alarms.WATER: str(water.SETTINGS.level_days)}
+        spans == {alarms.SUDDEN: str(changes.DAYS_AFTER), alarms.WATER: str(s.level_days)}
         and f"SPAN_BEFORE = {changes.DAYS_BEFORE};" in page
-        and page.count('"After another week of flow, the change "') == 1
+        and s.level_days == 14
         and page.count('"After two more weeks of flow, the "') == 1
     )
-    s = water.SETTINGS
     months = [NUMBERS[days // 30] for days in (s.gap, s.reach)]
     checks["the usual range"] = (
         changes.ALARM_SCORE == s.alarm_score == 2
-        and "give or take twice the change that is normal for it." in page
-        and f"Up to the highest level of {months[0]} to {months[1]} months earlier, "
-        "plus twice the rise that is normal for this well."
+        and changes.NOISE_SHARE == s.usual_share == 0.9
+        and "days of flow before, with twice the well's usual change above and below it. "
+        "Nine in ten of its changes in the past year were smaller than the usual change."
+        in page
+        and f"Up to the highest level of {months[0]} to {months[1]} months earlier, with twice the well's usual rise "
+        "on top. Nine in ten of its rises in the past year were smaller than the usual rise."
         in page
     )
-    held(checks, 16)
+    held(checks, 2)
 
 
 def test_the_agents_marked_the_water_as_rising_from_the_month_the_app_names(raised):
@@ -1070,7 +1304,7 @@ def test_the_agents_marked_the_water_as_rising_from_the_month_the_app_names(rais
 def test_the_pages_name_as_many_checks_and_agents_as_there_are():
     agents, both = NUMBERS[len(change_scoring.MARKS_PATHS)], NUMBERS[len(alarms.CHECKS)]
     named = 0
-    for name in ("index.html", "src/evidence.ts", "src/rules.ts", "src/alarms.ts"):
+    for name in ("index.html", "src/evidence.ts", "src/rulebook.ts", "src/alarms.ts"):
         page = app_text(name).lower()
         for count, what in (
             (agents, "ai agents"),
@@ -1082,6 +1316,21 @@ def test_the_pages_name_as_many_checks_and_agents_as_there_are():
             assert set(found) <= {count}, (name, what, found)
             named += len(found)
     assert named == 12
+
+
+def test_the_app_counts_what_it_holds():
+    readings, evidence, findings = (app_text(f"src/{name}.ts") for name in ("readings", "evidence", "findings"))
+    most = NUMBERS[int(re.search(r"export const MOST = (\d+);", readings).group(1))]
+    notes = NUMBERS[len(re.findall(r'wrote: "', evidence))]
+    twice = {2.0: "twice"}[changes.ALARM_SCORE]
+    checks = {
+        "charts under the large one": f"{most.capitalize()} charts fit under the large one." in readings,
+        "labels beside the crew's notes": f"{notes.capitalize()} labels beside the crew's notes" in evidence,
+        "checks for changes": f"{NUMBERS[len(alarms.CHECKS)]} checks compare the well with its own past." in findings,
+        "work with no alarm": f"Productivity moved by less than {twice} the well's usual change, "
+        "so no alarm was raised." in findings,
+    }
+    held(checks, 4)
 
 
 def test_the_apps_links_into_the_documents_lead_to_a_heading():

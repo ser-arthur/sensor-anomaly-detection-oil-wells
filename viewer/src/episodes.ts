@@ -66,10 +66,19 @@ export interface Episode {
   to: number;
   days: number;
   readings: number;
-  /** The reading and day to open. */
-  open: { channel: string; day: number };
-  /** The crew's work, where that is what changed the well. */
+  /** The reading and the day to open for each spell, and which of them the list opens. */
+  at: Spot[];
+  open: Spot;
+  /** Whether a reading on some day is part of it. */
+  holds: (channel: string, day: number) => boolean;
+  /** The crew's work, where that is what changed the well, and the days that show what it did. */
   job?: Job;
+  around?: [number, number];
+}
+
+export interface Spot {
+  channel: string;
+  day: number;
 }
 
 /** A stretch of days with one cause in one place, and which readings it reached on each day. */
@@ -191,7 +200,8 @@ export function episodes(field: Field, well: Well, events: boolean): Episode[] {
     const wanted = cause === "cold" || cause === "pumped" ? "dht" : "dhp";
     const channel = place === "bottom" && channels.includes(wanted) ? wanted : most;
     const longest = group.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
-    const days = [...longest.days.keys()];
+    const open = { channel, day: [...longest.days.keys()].find((d) => longest.days.get(d)!.has(channel)) ?? longest.from };
+    const reach = (s: Spell) => s.days.get(s.from)!;
     return {
       cause,
       place,
@@ -202,25 +212,33 @@ export function episodes(field: Field, well: Well, events: boolean): Episode[] {
       to: group[group.length - 1].to,
       days: group.reduce((n, s) => n + s.days.size, 0),
       readings: [...counts.values()].reduce((s, n) => s + n, 0) + group.reduce((n, s) => n + s.lead, 0),
-      open: { channel, day: days.find((d) => longest.days.get(d)!.has(channel)) ?? longest.from },
+      at: group.map((s) => (s === longest ? open : { channel: reach(s).has(channel) ? channel : inOrder(reach(s))[0], day: s.from })),
+      open,
+      holds: (c, d) => group.some((s) => !!s.days.get(d)?.has(c)),
     };
   });
   return out.sort((a, b) => b.readings - a.readings || a.from - b.from);
 }
 
+/** The readings that say most about a closed well, the first ones first. */
+const TELLING = ["dhp", "whp", "wi", "oil", "hours"];
+const within = (spells: [number, number][]) => (_: string, day: number) => spells.some(([a, b]) => day >= a && day <= b);
+
 /** The days a well was shut in, as one real change with a spell for each time. */
 export function shutIns(field: Field, well: Well): Episode | null {
   const spells = well.closed;
   if (!spells.length) return null;
-  // It opens on the longest spell that a working gauge saw begin and end.
+  const valid = (channel: string, day: number) => trustAt(field, well, channel, day, false) === "valid";
+  // The list opens the longest spell that a working gauge saw begin and end.
   const seen = (channel: string) =>
     spells
       .filter(([a, b]) => {
-        for (let d = a - 1; d <= b + 1; d++) if (trustAt(field, well, channel, d, false) !== "valid") return false;
+        for (let d = a - 1; d <= b + 1; d++) if (!valid(channel, d)) return false;
         return true;
       })
       .sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-  const channel = ["dhp", "whp", "wi", "oil"].find((c) => well.channels[c] && seen(c));
+  const channel = TELLING.find((c) => seen(c)) ?? "hours";
+  const open = { channel, day: (seen(channel) ?? spells[0])[0] };
   return {
     cause: "shut",
     place: "all",
@@ -231,19 +249,51 @@ export function shutIns(field: Field, well: Well): Episode | null {
     to: spells[spells.length - 1][1],
     days: well.context.filter((_, d) => shutIn(field, well, d)).length,
     readings: 0,
-    open: { channel: channel ?? "hours", day: (channel ? seen(channel) : spells[0])[0] },
+    at: spells.map(([day]) => (day === open.day ? open : { channel: [channel, ...TELLING].find((c) => valid(c, day)) ?? "hours", day })),
+    open,
+    holds: within(spells),
   };
 }
 
-/** The crew's work that opened or sealed off part of a well, with each job as one real change. */
+/** The number of days of flow before and after the crew's work that show what it did to the well. */
+export const SIDE = 7;
+
+/** What the crew's work did to a well: the last days of flow before it and the first ones after it, and the readings that show the difference. */
+export interface Effect {
+  before: number[];
+  after: number[];
+  channels: string[];
+}
+
+/** A reading that passed, on one day. */
+export const passedAt = (field: Field, w: Watched, channel: string, day: number): number | null =>
+  trustAt(field, w, channel, day, false) === "valid" ? valueAt(w, channel, day) : null;
+
+export function effectOf(field: Field, w: Watched, job: Job): Effect {
+  const flowed = (from: number, by: 1 | -1) => {
+    const days: number[] = [];
+    for (let d = from + by; d >= 0 && d < w.days && days.length < SIDE; d += by)
+      if (field.contexts[w.context[d]] === "flowing" && passedAt(field, w, "oil", d) != null) days.push(d);
+    return days.sort((a, b) => a - b);
+  };
+  const [before, after] = [flowed(job.first, -1), flowed(job.last, 1)];
+  // Productivity needs a working gauge at the bottom. Where there is none, the pressure at the top says most. A plug keeps
+  // water out, and the fluid that comes up the tubing is lighter for it.
+  const both = [before, after].every((days) => days.some((d) => passedAt(field, w, "index", d) != null));
+  return { before, after, channels: ["oil", "water_cut", both ? "index" : "whp", ...(both && did(job, "plug set") ? ["dp_tubing"] : [])] };
+}
+
+/** The crew's work that opened or sealed off part of a well, with each job as one entry. It opens on the oil, over the days of flow on both sides of it. */
 export function jobsOf(field: Field, well: Well): Episode[] {
   return well.jobs
     .filter((job) => job.opened)
     .map((job) => {
       const { first, last } = job;
-      // It opens on a pressure that a working gauge read that day.
-      const channel = ["dhp", "whp"].find((c) => well.channels[c] && trustAt(field, well, c, first, false) === "valid") ?? "hours";
-      return { cause: "job", place: "all", trust: "valid", channels: [], spells: [[first, last]], from: first, to: last, days: last - first + 1, readings: 0, open: { channel, day: first }, job };
+      const open = { channel: "oil", day: first };
+      const spells: [number, number][] = [[first, last]];
+      const { before, after } = effectOf(field, well, job);
+      const around: [number, number] = [Math.max(0, before[0] - 20), Math.min(well.days - 1, after[after.length - 1] + 40)];
+      return { cause: "job", place: "all", trust: "valid", channels: [], spells, from: first, to: last, days: last - first + 1, readings: 0, at: [open], open, holds: within(spells), job, around };
     });
 }
 
@@ -276,8 +326,12 @@ function changedBy(job: Job): string {
   return did(job, "straddle set") ? "New holes opened, then sealed again" : "New holes opened";
 }
 
-/** Whether a job raised no alarm, although the check for sudden changes could still judge the well after it. */
-const missed = (w: Well, job: Job): boolean => !w.alarms.some((a) => a.job === job.name) && w.judged.sudden.some(([, to]) => to > job.last);
+/** What the checks made of the crew's work: an alarm, none, or nothing where the check for sudden changes couldn't judge the well any more. */
+export function checked(w: Well, job: Job): "alarm" | "none" | "never" {
+  if (w.alarms.some((a) => a.job === job.name)) return "alarm";
+  return w.judged.sudden.some(([, to]) => to > job.last) ? "none" : "never";
+}
+const CHECKED = { alarm: "", none: ", no alarm was raised", never: ", couldn't be checked" };
 
 const NAMES: Record<string, string> = {
   dhp: "downhole pressure",
@@ -313,6 +367,25 @@ export function span(w: Well, from: number, to: number): string {
   return (ma === mb ? da : da + " " + ma) + join + b;
 }
 
+/** The first and the last date of a stretch in few letters: "Feb 2008 to Sept 2016", or "24 Sept to 31 Oct 2010" for one of a few weeks. */
+export function spell(w: Well, from: number, to: number): string {
+  const o: Intl.DateTimeFormatOptions = to - from < 62 ? { month: "short" } : { day: undefined, month: "short" };
+  const [a, b] = [day(w, from, o), day(w, to, o)];
+  return (a.slice(-4) === b.slice(-4) ? a.slice(0, -5) : a) + " to " + b;
+}
+
+/** From when each end of a well that closed for good has its readings flagged, where the two differ. Its gauges come off one by one. */
+export function ends(w: Well, e: Episode): string {
+  const first = (place: Place) => {
+    const { channels } = PLACES.find((p) => p.key === place)!;
+    for (let d = e.from; d <= e.to; d++) if (channels.some((c) => e.holds(c, d))) return d;
+    return null;
+  };
+  const [top, bottom] = e.cause === "closing" ? [first("top"), first("bottom")] : [null, null];
+  if (top == null || bottom == null || top === bottom) return "";
+  return `The readings at the top of the well are flagged from ${day(w, top, { year: undefined })}, and those at the bottom from ${day(w, bottom, { year: undefined })}.`;
+}
+
 /** The months a fault covers: "October 2010 to September 2016", or "August 2014". */
 export function months(w: Well, from: number, to: number): string {
   const o: Intl.DateTimeFormatOptions = { day: undefined, month: "long", year: "numeric" };
@@ -339,9 +412,13 @@ const dayCount = (n: number) => n + (n === 1 ? " day" : " days");
 
 export interface Told {
   title: string;
-  /** When it happened, short enough for a list. */
+  /** When it happened, in full, and in few enough letters for a list. */
   when: string;
+  brief: string;
 }
+
+/** The most letters that the dates of an entry in the list take. Two stretches with longer dates are given by their months. */
+const WIDEST = 36;
 
 /** One fault, or one real change, in words. */
 export function tell(field: Field, w: Well, e: Episode): Told {
@@ -354,7 +431,7 @@ export function tell(field: Field, w: Well, e: Episode): Told {
         ? `${e.spells.length} times between ${months(w, e.from, e.to).replace(" to ", " and ")}, ${e.days} full days in all`
         : dayCount(e.days).replace(" ", " full ") + " in " + months(w, e.from, e.to)
       : e.job
-        ? spans(w, e.spells) + (missed(w, e.job) ? ", no alarm was raised" : "")
+        ? spans(w, e.spells)
         : spread
           ? dayCount(e.days) + " between " + months(w, e.from, e.to).replace(" to ", " and ")
           : e.cause === "dead" && toEnd
@@ -369,20 +446,20 @@ export function tell(field: Field, w: Well, e: Episode): Told {
       case "hold":
         return "Recording system stopped";
       case "waiting":
-        return "Before it started";
+        return "Before the well started";
       case "closing":
-        return "After it closed for good";
+        return "After the well closed for good";
       case "out":
         return e.place === "bottom" ? "Downhole gauge dropped out" : (one ? capital(names[0]) : "Wellhead gauges") + " read zero";
       case "stuck":
         if (!one) return (e.place === "all" ? "Gauges" : e.place === "bottom" ? "Downhole gauge" : "Wellhead gauges") + " stuck on one value";
         return capital(names[0]) + " stuck" + (!spread && v != null ? " at " + formatNumber(v, 1) + " " + field.channels[e.open.channel].unit : "");
       case "cold":
-        return "Downhole gauge read too cold";
+        return "Downhole gauge read too " + (e.channels.includes("dhp") ? "low" : "cold");
       case "order":
         return "Readings that can't both be right";
       case "hours":
-        return e.open.channel !== "hours" && !v && !w.role.startsWith("Water") ? "Hours on stream with no volume" : "Volume recorded with no hours";
+        return "Hours and volumes that don't match";
       case "negative":
         return "Negative " + names[0] + " volume";
       case "jump":
@@ -397,5 +474,6 @@ export function tell(field: Field, w: Well, e: Episode): Told {
         return changedBy(e.job!);
     }
   };
-  return { title: title(), when };
+  const brief = e.job ? when + CHECKED[checked(w, e.job)] : e.spells.length === 2 && when.length > WIDEST ? months(w, e.from, e.to).replace(" to ", " and ") : when;
+  return { title: title(), when, brief };
 }

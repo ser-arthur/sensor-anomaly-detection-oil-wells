@@ -1,7 +1,7 @@
 // The two drops on the first page. They look alike, and the second reading drawn with each is what tells them apart:
 // one is a gauge that failed, and the other is cold seawater pumped into the well.
 import { atDay, C, dayAt, FONT, line, setup, type Drawn, type Scale } from "./draw";
-import { $, el, phone } from "./dom";
+import { $, el, phone, roomIn } from "./dom";
 import { follow } from "./follow";
 import { clamp, dayOf, formatDate, formatNumber, shutIn, valueAt } from "./model";
 import type { Field, Stretch } from "./types";
@@ -98,7 +98,7 @@ export class DropChart {
   /** Draws the two charts, one above the other. */
   draw(): void {
     const { drop, field, well } = this;
-    const w = this.box.clientWidth;
+    const w = roomIn(this.box);
     const h = heightOf(phone());
     const narrow = w < 280;
     const [size, small, row, gap] = narrow ? [12, 12, 18, 6] : [14, 13, 22, 8];

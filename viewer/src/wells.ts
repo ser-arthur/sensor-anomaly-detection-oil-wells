@@ -1,903 +1,853 @@
-// One well's page: its record as a stack of strips on one time axis, the open reading drawn over them, and beside it
-// the faults and real changes that were found, or the reading that was picked.
-import { about, alarmEntry, alarmOn, alarmPanel, alarmsOf, backed, CHECKS, daysAround, drawAlarm, drawRings, FOLLOWS, headOf, KEY, mark, NAME, produces, titleOf, unjudged, VERDICT, type AlarmActions } from "./alarms";
-import { loadWell } from "./data";
-import { atDay, C, changeMarks, dayAt, FONT, line, ring, setup, strip, ticks, type Drawn, type Scale } from "./draw";
-import { $, el, icon, lines, paper, phone, square } from "./dom";
-import { CALCULATED, episodes, jobsOf, OUTSIDE, PLACES, shutIns, tell, type Episode } from "./episodes";
-import { alarmHash, changed, clamp, dayOf, exploreHash, formatDate, has, isoOf, LABEL, MEANS, pumped, SEVERITY, stopped, trustAt, valueAt, type Route } from "./model";
-import { savePicture } from "./picture";
-import { readingOf, valueText, type Actions } from "./reading";
-import { bindSheet, closeSheet, openSheet, sheeted, sheetHeight } from "./sheet";
-import type { Alarm, Check, Field, Trust, Well } from "./types";
-import { HERE, SAID, WHAT } from "./words";
+// The Wells page. On a wide screen it has the list of a well's readings on the left, their charts in the middle with the whole
+// record under them, and what was found on the right. A narrow screen has one list at a time, of the findings or of the readings,
+// and each entry of a list opens a page of its own. This file holds what is on screen, and hands each part what it needs to draw.
+import { alarmOn, daysAround, FOLLOWS, mark, marksOf, showsOf, TERMS, titleOf } from "./alarms";
+import { Calendar } from "./calendar";
+import { Charts, type Shown, type Under } from "./charts";
+import { loadAllWells, loadWell } from "./data";
+import { Drawer } from "./days";
+import { $, el, fades, icon, lines, narrow, paper, rebuilt, square, still, tie } from "./dom";
+import { isAmount } from "./draw";
+import { effectOf, spell, tell, type Episode } from "./episodes";
+import { alarmPanel, dayPanel, findAll, findingOf, findingPanel, FIRST, listPanel, PARTS, rail, readingPanel, wellPanel, type Filled, type Found, type Open, type PanelActions, type Part, type Records } from "./findings";
+import { alarmHash, clamp, dayOf, exploreHash, FLAGGED, formatDate, has, isoOf, LABEL, labelsOf, MEANS, shownHash, stopped, trustAt, type Route } from "./model";
+import { fold, folded, folder, type Pane } from "./panes";
+import { pictureOf, savePicture } from "./picture";
+import { button, companions, usual, type Picked } from "./reading";
+import { feedReadings, firstChange, flows, ICON, listReadings, markReadings, MOST } from "./readings";
+import { around, between, isWhole, type Days } from "./stretch";
+import { explain, hush, info, means } from "./tooltip";
+import type { Alarm, Field, Trust, Well } from "./types";
+import { Whole } from "./whole";
+import { MARKS, meaning, SAID } from "./words";
 
 /** The reading each well opens on: the one its sentence is about. */
 export const OPENS: Record<string, string> = { "F-12": "dhp", "F-14": "dhp", "F-11": "dhp", "F-15 D": "dht", "F-1 C": "dhp", "F-5": "wi", "F-4": "wi" };
 
-type Fold = "valve" | "volumes" | "calculated";
-/** The readings that start folded away. The four gauges, two at each end of the well, are always in view. */
-const FOLDS: { key: Fold; channels: string[] }[] = [
-  { key: "valve", channels: ["annulus", "choke", "dp_choke"] },
-  { key: "volumes", channels: PLACES[2].channels },
-  { key: "calculated", channels: CALCULATED },
-];
-/** The two ends of a well, in plain words and by the name engineers use. */
-const ENDS = [
-  ["Top of the well", "wellhead"],
-  ["Bottom of the well", "downhole"],
-];
-/** How many faults the list shows before it is opened. */
-const FIRST = 3;
-/** The two lists beside the chart: what is wrong with the readings, and what happened to the well. */
-const LISTS = { faults: "Faults", changes: "Changes in the well" };
+/** The readings on the charts and the days that they show. */
+interface View {
+  channel: string;
+  beside: string[];
+  chosen: boolean;
+  lo: number;
+  hi: number;
+}
 
-/** What is on screen: the reading, the picked day or alarm, the stretch of days, and what has been opened. */
-const S = { well: "F-12", ch: "dhp", day: null as number | null, alarm: null as Alarm | null, lo: 0, hi: 0, events: false, folds: new Set<Fold>(), list: "faults" as keyof typeof LISTS, all: false };
+/** What the page had on it beside what its address says, so that the way back finds it the same. */
+export interface Kept {
+  /** The well that it was. The address can already name another one, which is still on its way. */
+  well: string;
+  tab: Tab;
+  all: Part[];
+  view: View;
+  own: View | null;
+  /** Whether it was the page of a reading, which can be open on a day that a finding is about. */
+  reading: boolean;
+  before: string | null;
+}
+
+/** The two lists of a narrow screen. */
+type Tab = "found" | "readings";
+
+/** What is on screen. */
+const S = {
+  well: "F-12",
+  /** The reading on the large chart, and those on the small ones under it. */
+  channel: "dhp",
+  beside: [] as string[],
+  /** Whether a visitor chose the small ones. They then stay as they are until something is opened from the panel. */
+  chosen: false,
+  /** What the panel shows: a reading on a day, with the finding or the alarm that it is part of. With no day it lists everything. */
+  about: "dhp",
+  day: null as number | null,
+  open: null as Open | null,
+  alarm: null as Alarm | null,
+  /** On a narrow screen: the list that is on it, whether the page of a reading is, and the name of what is one step back in the browser's history, where the page on screen was opened from it. */
+  tab: "found" as Tab,
+  page: false,
+  before: null as string | null,
+  lo: 0,
+  hi: 0,
+  /** Whether the crew's reports set labels too. */
+  events: false,
+  /** The parts of the findings that are listed in full, and whether the table of days is open, with one well in it or all of them. */
+  all: new Set<Part>(),
+  table: false,
+  every: false,
+  /** The charts as a visitor had them before an entry of the panel was opened, to go back to. Nothing once they have changed the charts themselves. */
+  own: null as View | null,
+};
 
 let F: Field;
 let W: Well | null = null;
-/** The faults found on the well, the real changes in it, and the readings from before it started or after it closed for good. */
-let FAULTS: Episode[] = [];
-let CHANGES: Episode[] = [];
-let ENDINGS: Episode[] = [];
+let FOUND: Found = { faults: [], changes: [] };
+/** Every well, once the table has asked for them all. */
+let every: Well[] | null = null;
 let ticket = 0;
 
-const trust = (ch: string, d: number) => trustAt(F, W!, ch, d, S.events);
-const label = (ch: string) => F.channels[ch].label;
-/** Whether a reading that passed is one of a real change: the well was closed, or seawater was being pumped into it. */
-const real = (ch: string, d: number) => changed(F, W!, ch, d, S.events);
-const sea = (ch: string, d: number) => pumped(F, W!, ch, d, S.events);
-const groupOf = (ch: string) => FOLDS.find((f) => f.channels.includes(ch));
-/** The name of a group of readings. Oil comes out of a producer, water goes down an injector, and one well has done both. */
-function named(fold: Fold, w: Well): string {
-  if (fold === "calculated") return "Calculated values";
-  if (fold === "valve") return "Other readings";
-  return !has(F, w, "wi") ? "Production" : has(F, w, "oil") ? "Volumes" : "Injection";
-}
+let charts: Charts;
+let whole: Whole;
+let drawer: Drawer;
+let calendar: Calendar;
 
-// ---------- layout ----------
-interface Row {
-  kind: "shut" | "place" | "track" | "fold" | "check";
-  text: string;
-  /** What a heading means, after its name. */
-  means?: string;
-  y: number;
-  h: number;
-  ch?: string;
-  fold?: Fold;
-  channels?: string[];
-  check?: Check;
-}
+/** The page itself, whose style depends on what a narrow screen has on it. */
+const root = () => document.documentElement;
+const records = (): Records => ({ field: F, well: W!, events: S.events });
+/** The day that every part of the page goes by: the one read from the charts of a narrow screen, or the one that is open. */
+const at = (): number | null => charts.at ?? S.day;
+const shown = (): Shown => ({ ...records(), channel: S.channel, beside: S.beside, lo: S.lo, hi: S.hi, day: at(), alarm: S.alarm, faults: FOUND.faults, open: S.open?.e ?? null });
+/** The same for the charts, which know themselves what is read from them. On a wide screen the small ones step aside while the table is open. */
+const charted = (): Shown => ({ ...shown(), day: S.day, beside: S.table && !narrow() ? [] : S.beside });
+const picked = (): Picked => ({ ...records(), channel: S.about, day: S.day! });
+const view = (): View => {
+  const [lo, hi] = going ?? [S.lo, S.hi];
+  return { channel: S.channel, beside: S.beside, chosen: S.chosen, lo, hi };
+};
 
-let rows: Row[] = [];
-let scale: Scale = { lo: 0, hi: 1, x0: 0, x1: 1 };
-let chart = { top: 0, height: 0 };
-/** Where the dates are written: over the chart, or on a phone between the chart and the strips. */
-let ruler = 14;
-let height = 0;
-let drawn: Drawn | null = null;
-
-const COLUMN = 196;
-/** Room on the right of the chart for the values of its axis, on a phone. */
-const GUTTER = 42;
-
-function layout(w: Well): void {
-  const small = phone();
-  const rowH = small ? 44 : 28;
-  chart = small ? { top: 46, height: 196 } : { top: 32, height: 248 };
-  ruler = small ? chart.top + chart.height + 17 : 17;
-  let y = chart.top + chart.height + (small ? 40 : 20);
-  rows = [];
-  const checked = produces(w);
-  if (checked) {
-    rows.push({ kind: "place", text: LISTS.changes, y, h: 28 });
-    // On a phone the key to the circles has a line of its own.
-    y += small && w.alarms.length ? 50 : 28;
-  }
-  rows.push({ kind: "shut", text: "Well closed", y, h: rowH });
-  y += rowH;
-  for (const check of checked ? CHECKS : []) {
-    rows.push({ kind: "check", text: NAME[check], y, h: rowH, ch: FOLLOWS[check], check });
-    y += rowH;
-  }
-  y += small ? 4 : checked ? 12 : 10;
-  const track = (ch: string) => {
-    rows.push({ kind: "track", text: HERE[ch] ?? label(ch), y, h: rowH, ch });
-    y += rowH;
-  };
-  const fold = ({ key, channels }: (typeof FOLDS)[number]) => {
-    const have = channels.filter((c) => has(F, w, c));
-    if (!have.length) return;
-    const h = small ? 44 : rowH;
-    rows.push({ kind: "fold", text: named(key, w), y, h, fold: key, channels: have });
-    y += h;
-    if (!S.folds.has(key)) return;
-    have.forEach(track);
-    y += 10;
-  };
-  for (const [i, [text, means]] of ENDS.entries()) {
-    const have = PLACES[i].channels.filter((c) => has(F, w, c));
-    if (!have.length) continue;
-    rows.push({ kind: "place", text, means, y, h: 28 });
-    y += 28;
-    have.filter((c) => !groupOf(c)).forEach(track);
-    if (!i) fold(FOLDS[0]);
-    y += 12;
-  }
-  FOLDS.slice(1).forEach(fold);
-  height = y + 4;
-}
-
-const mid = (r: Row) => (phone() ? r.y + 33 : r.y + r.h / 2);
-/** Whether a row has a strip of its own. A closed group shows the worst of its readings, but for the calculated ones, which repeat the faults above them. */
-const striped = (r: Row) => ["shut", "track", "check"].includes(r.kind) || (r.kind === "fold" && r.fold !== "calculated" && !S.folds.has(r.fold!));
-
-/** Whether a row holds the key to the circles. */
-const keyed = (r: Row) => r.text === LISTS.changes && W!.alarms.length > 0;
-
-/** A line down the record at one place, through the chart and the strips, and clear of the words between them. */
-function lineDown(g: CanvasRenderingContext2D, x: number): void {
-  g.beginPath();
-  if (phone()) {
-    // The names stand over their strips here, so the line shows only where the strips are.
-    g.moveTo(x, chart.top);
-    g.lineTo(x, chart.top + chart.height);
-    for (const r of rows.filter(striped)) {
-      g.moveTo(x, mid(r) - 9);
-      g.lineTo(x, mid(r) + 9);
-    }
-  } else {
-    const key = rows.find(keyed);
-    g.moveTo(x, 26);
-    if (key) {
-      g.lineTo(x, key.y + 3);
-      g.moveTo(x, key.y + key.h - 3);
-    }
-    g.lineTo(x, height);
-  }
-  g.stroke();
-}
-
-/** The days the well was closed from start to end. A stop of a few hours shows only on the chart above. */
-function shutRow(g: CanvasRenderingContext2D, y: number): void {
-  g.fillStyle = C["hair-2"];
-  const [from, to] = [Math.max(scale.x0, atDay(scale, 0)), Math.min(scale.x1, atDay(scale, W!.days))];
-  g.fillRect(from, Math.round(y) - 0.5, to - from, 1);
-  changeMarks(g, scale, CHANGES.find((e) => e.cause === "shut")?.spells ?? [], y - 4, 8);
-}
-
-/** The days on which a check could tell whether the well had changed, as a thin line, and a circle for each alarm. */
-function checkRow(g: CanvasRenderingContext2D, { check }: Row, y: number): void {
-  g.fillStyle = C["t-valid"];
-  let end = -1e9;
-  for (const [from, to] of W!.judged[check!]) {
-    if (to < S.lo || from > S.hi) continue;
-    // A gap too narrow to see is closed.
-    const x = Math.max(scale.x0, atDay(scale, from));
-    const start = x - end < 4 ? end : x;
-    end = Math.min(scale.x1, atDay(scale, to + 1));
-    g.fillRect(start, y - 0.75, Math.max(1, end - start), 1.5);
-  }
-  const none = unjudged(F, W!, check!);
-  if (none) {
-    g.font = `13px ${FONT}`;
-    g.textAlign = "left";
-    g.textBaseline = "middle";
-    g.fillStyle = C["ink-3"];
-    const x = Math.max(scale.x0, atDay(scale, none.from) + (none.from ? 12 : 0));
-    const says = none.says.find((text) => x + g.measureText(text).width < scale.x1);
-    if (says) g.fillText(says, x, y + 0.5);
-  }
-  for (const a of alarmsOf(W!, check!)) if (a.raised >= S.lo && a.raised <= S.hi) ring(g, atDay(scale, a.raised + 0.5), y, backed(a));
-}
+/** What to keep of the page for the way back to it. Nothing before a well is on it. */
+export const keepWells = (): Kept | null => W && { well: W.name, tab: S.tab, all: [...S.all], view: view(), own: S.own, reading: kind() === "reading", before: S.before };
 
 // ---------- drawing ----------
 function draw(): void {
-  const w = W!;
-  layout(w);
-  const box = $("tracks");
-  const width = box.clientWidth;
-  const small = phone();
-  box.style.height = height + "px";
-  scale = { lo: S.lo, hi: S.hi, x0: small ? 0 : COLUMN, x1: width - (small ? GUTTER : 1) };
-  const { g } = setup($("base") as HTMLCanvasElement, width, height);
-  const date = dateLabel(g);
-  g.font = `13px ${FONT}`;
-  g.textBaseline = "alphabetic";
-  for (const [d, text] of ticks(w.start, scale)) {
-    const x = Math.round(atDay(scale, d)) + 0.5;
-    g.strokeStyle = C.hair;
-    g.lineWidth = 1;
-    lineDown(g, x);
-    g.fillStyle = C["ink-3"];
-    g.textAlign = "center";
-    const half = g.measureText(text).width / 2;
-    const at = Math.max(half, x);
-    if (!date || at + half < date.from - 16 || at - half > date.to + 16) g.fillText(text, at, ruler);
-  }
-  const head = headOf(S.alarm);
-  drawn = line(g, F, w, S.ch, scale, S.events, { top: chart.top + head, height: chart.height - head, labels: small ? "right" : "left", unit: !small && F.channels[S.ch].kind !== "index", lw: S.alarm ? 1.25 : 1.5, quiet: !!S.alarm, change: S.alarm ? undefined : (d) => real(S.ch, d) });
-  if (S.alarm) drawAlarm(g, F, w, S.alarm, scale, drawn, chart);
-  drawRings(g, w, S.ch, scale, drawn, S.alarm);
-  for (const r of rows.filter(striped)) {
-    if (r.kind === "shut") {
-      shutRow(g, mid(r));
-      continue;
-    }
-    if (r.kind === "check") {
-      checkRow(g, r, mid(r));
-      continue;
-    }
-    const worst = (d: number): Trust => {
-      let out: Trust = "missing";
-      for (const c of r.channels!) {
-        const t = trust(c, d);
-        const plain = t === "allocated" ? "valid" : t;
-        if (SEVERITY[plain] > SEVERITY[out]) out = plain;
-      }
-      return out;
-    };
-    strip(g, scale, r.kind === "track" ? (d) => trust(r.ch!, d) : worst, mid(r), small ? 12 : 14, 3, r.kind === "track" ? (d) => sea(r.ch!, d) : undefined);
-  }
-  if (S.events) crewMarks(g);
-  names();
-  over();
+  charts.draw(charted());
+  whole.draw(shown());
+  flows($("readings"), shown());
+  ranges();
+  if (S.table) drawer.draw(shown(), S.every, every);
 }
 
-/** The picked day as it is written on the ruler, and the room it takes. */
-function dateLabel(g: CanvasRenderingContext2D): { text: string; at: number; from: number; to: number } | null {
-  if (S.day == null || S.day < S.lo || S.day > S.hi) return null;
-  const text = formatDate(W!.start, S.day, { month: "short" });
-  g.font = `500 13px ${FONT}`;
-  const half = g.measureText(text).width / 2;
-  const at = clamp(atDay(scale, S.day + 0.5), scale.x0 + half + 9, scale.x1 - half - 9);
-  return { text, at, from: at - half, to: at + half };
+/** The name of the large chart, with what the reading is. */
+function title(): void {
+  const { label, unit } = F.channels[S.channel];
+  const says = () => means(label, meaning(S.channel, unit));
+  $("shown").replaceChildren(icon(ICON[S.channel]), el("span", null, label), el("small", null, unit), info("What this reading is", says));
 }
 
-/** The days the crew's reports say something about, as small diamonds on the top edge of the chart. */
-const crewDays = () => F.events.filter((e) => e.well === W!.name).map((e) => ({ ...e, day: dayOf(W!.start, e.date) }));
-
-function crewMarks(g: CanvasRenderingContext2D): void {
-  g.fillStyle = C["ink-2"];
-  for (const { day } of crewDays()) {
-    if (day < S.lo || day > S.hi) continue;
-    const x = atDay(scale, day + 0.5);
-    const y = chart.top + 2;
-    g.beginPath();
-    g.moveTo(x, y - 5);
-    g.lineTo(x + 5, y);
-    g.lineTo(x, y + 5);
-    g.lineTo(x - 5, y);
-    g.fill();
+/** The words over the charts that say what their marks mean. They name only what this well and these readings can show. */
+function key(): void {
+  const { alarm } = S;
+  const on: [mark: HTMLElement, name: string, says: string][] = [];
+  const km = (name: string) => el("span", "km " + name);
+  const rings = "The day an alarm was raised. A full circle is explained by work that the crew did, a half one was also marked by two AI agents, and a hollow one was raised by the check alone.";
+  if (alarm && FOLLOWS[alarm.check] === S.channel) {
+    on.push(...TERMS[alarm.check].map((t): [HTMLElement, string, string] => [km(t.mark), t.name, t.says]), [mark(alarm), "Alarm", rings]);
+  } else {
+    const all = [S.channel, ...S.beside];
+    const drawn = new Set(all.flatMap((c) => labelsOf(records(), c)));
+    const label = (t: Trust, says: string, name = LABEL[t]) => drawn.has(t) && on.push([km(t), name, says]);
+    // The sign for it is a line, a bar, or both, as the charts on screen draw it.
+    const looks = [!all.every((c) => isAmount(F, c)) && "level", all.some((c) => isAmount(F, c)) && "amount"].filter(Boolean);
+    const valid = [MEANS.valid, looks.length > 1 && "Amounts for a day are bars, and everything else is a line.", drawn.has("allocated") && "Gas that was shared out between the wells, which makes it an estimate, is drawn in the same way."];
+    on.push([km("valid " + looks.join(" ")), LABEL.valid, valid.filter(Boolean).join(" ")]);
+    label("suspect", MARKS.suspect);
+    label("failed", MARKS.failed);
+    label("from_failed_input", MEANS.from_failed_input, "Failed input");
+    on.push([km("change"), "Well closed", MARKS.change]);
+    if (W!.alarms.length) on.push([marksOf(W!), "Alarm", rings]);
   }
+  if (S.events && F.events.some((e) => e.well === W!.name)) on.push([el("i", "crewed"), "Crew's report", "A day on which a drilling report explains the readings around it."]);
+  const all = info("What the marks mean", () => [el("dl", "all", ...on.flatMap(([, name, says]) => [el("dt", null, name), el("dd", null, says)]))]);
+  $("key").replaceChildren(...on.map(([sign, name, says]) => explain(el("li", null, sign, name), () => means(name, says))), el("li", "last", all));
 }
 
-function names(): void {
-  const w = W!;
-  const box = $("names");
-  box.textContent = "";
-  const small = phone();
-  const title = el("span", "plot", label(S.ch), small && el("small", null, F.channels[S.ch].unit));
-  title.style.cssText = `top:${small ? 8 : ruler - 4}px;left:0`;
-  const means = el("span", "plot-is", WHAT[S.ch]);
-  means.style.top = (small ? 20 : ruler + 9) + "px";
-  // Beside the chart it keeps clear of the values on the axis.
-  if (!small) means.style.width = COLUMN - 26 - (drawn?.wide ?? 0) + "px";
-  box.append(title, means);
-  for (const r of rows) {
-    const y = small && r.kind !== "place" ? r.y + 13 : r.y + r.h / 2;
-    // A check that had nothing to go by on this well has no reading to open.
-    if (r.kind === "place" || r.kind === "shut" || (r.check && !w.judged[r.check].length)) {
-      const p = el("span", r.kind === "place" ? "place" : "shut", r.text, r.means && el("small", null, r.means));
-      p.style.cssText = `top:${y}px;left:0`;
-      box.append(p);
-      if (keyed(r)) {
-        const key = el("span", "rings", el("span", "ring full"), KEY.full, el("span", "ring"), KEY.hollow);
-        key.style.cssText = small ? `top:${y + 23}px;left:0` : `top:${y}px;left:${COLUMN}px`;
-        box.append(key);
-      }
-      continue;
-    }
-    const b = el("button", r.kind === "fold" ? "fold" : null, r.text);
-    b.type = "button";
-    b.style.cssText = `top:${y}px;left:0`;
-    if (r.kind === "fold") {
-      const open = S.folds.has(r.fold!);
-      if (!open && !striped(r)) {
-        const how = el("span", "how", "Worked out from the readings above");
-        how.style.cssText = small ? `top:${mid(r)}px;left:0` : `top:${y}px;left:${COLUMN}px`;
-        box.append(how);
-      }
-      b.append(icon("chev"));
-      b.setAttribute("aria-expanded", String(open));
-      b.onclick = () => {
-        if (open) {
-          S.folds.delete(r.fold!);
-          if (groupOf(S.ch)?.key === r.fold && has(F, W!, "dhp")) S.ch = "dhp";
-        } else S.folds.add(r.fold!);
-        draw();
-        keyOf();
-      };
-    } else {
-      b.title = WHAT[r.ch!];
-      if (r.kind === "track") b.setAttribute("aria-label", label(r.ch!));
-      b.setAttribute("aria-pressed", String(r.ch === S.ch));
-      b.onclick = () => {
-        if (r.check) S.list = "changes";
-        pick(r.ch!, S.day);
-      };
-    }
-    box.append(b);
-  }
+/** The dates on screen, and which of the buttons for a stretch of days stands for them. */
+function ranges(): void {
+  calendar.follow(shown());
+  $("to-date").querySelector("span")!.textContent = spell(W!, S.lo, S.hi);
+  const length = S.hi - S.lo;
+  document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
+    const r = b.dataset.r!;
+    // A stretch about as long as the record is all of it, and one button for that is enough.
+    b.hidden = r !== "all" && isWhole(+r, W!.days);
+    b.setAttribute("aria-pressed", String(r === "all" ? length >= W!.days - 1 : Math.abs(+r - length) < 3));
+  });
 }
 
-let hover: { x: number; day: number; ch: string; alarm: Alarm | null } | null = null;
-let drag: { from: number; to: number } | null = null;
-/** The entry of the list under the pointer, whose days are picked out on the record. */
-let peek: Episode | null = null;
-
-/** The picked day and the pointer, on a canvas of their own so the record under them isn't drawn again. A printer can't see through a canvas, so on paper they go straight onto the record. */
-function over(): void {
-  const w = W!;
-  const small = phone();
-  const canvas = $<HTMLCanvasElement>("over");
-  const g = paper() ? $<HTMLCanvasElement>("base").getContext("2d")! : setup(canvas, $("tracks").clientWidth, height).g;
-  canvas.setAttribute("aria-label", w.name + ", " + label(S.ch).toLowerCase() + ", " + formatDate(w.start, S.lo) + " to " + formatDate(w.start, S.hi));
-  const top = small ? chart.top : 26;
-  const dot = (d: number) => {
-    const v = valueAt(w, S.ch, d);
-    if (v == null || !drawn) return;
-    const t = trust(S.ch, d);
-    g.beginPath();
-    g.arc(atDay(scale, d + 0.5), drawn.Y(v), 5, 0, 7);
-    g.fillStyle = t === "failed" || t === "from_failed_input" ? C["t-failed"] : t === "suspect" ? C["t-suspect"] : real(S.ch, d) ? C["t-change"] : C.ink;
-    g.fill();
-    g.lineWidth = 2.5;
-    g.strokeStyle = C.bg;
-    g.stroke();
-  };
-  const upright = (d: number, colour: string, dash: number[]) => {
-    const x = Math.round(atDay(scale, d + 0.5)) + 0.5;
-    g.strokeStyle = colour;
-    g.lineWidth = 1;
-    g.setLineDash(dash);
-    lineDown(g, x);
-    g.setLineDash([]);
-  };
-  if (peek) {
-    g.fillStyle = C.ink;
-    g.globalAlpha = 0.07;
-    for (const [a, b] of peek.spells) {
-      const from = Math.max(scale.x0, atDay(scale, a));
-      const to = Math.min(scale.x1, atDay(scale, b + 1));
-      if (to > scale.x0 && from < scale.x1) g.fillRect(Math.min(from, to - 3), top, Math.max(3, to - from), height - top);
-    }
-    g.globalAlpha = 1;
-  }
-  const date = dateLabel(g);
-  if (date) {
-    upright(S.day!, C["ink-2"], []);
-    g.fillStyle = C.ink;
-    g.beginPath();
-    g.roundRect(date.from - 9, ruler - 16, date.to - date.from + 18, 23, 6);
-    g.fill();
-    g.fillStyle = C.bg;
-    g.textAlign = "center";
-    g.textBaseline = "alphabetic";
-    g.font = `500 13px ${FONT}`;
-    g.fillText(date.text, date.at, ruler);
-    // An alarm has a circle of its own, at the level that raised it.
-    if (!S.alarm) dot(S.day!);
-  }
-  if (drag) {
-    const a = Math.min(drag.from, drag.to);
-    const b = Math.max(drag.from, drag.to);
-    g.globalAlpha = 0.09;
-    g.fillStyle = C.ink;
-    g.fillRect(a, top, b - a, height);
-    g.globalAlpha = 1;
-  } else if (hover) {
-    upright(hover.day, C["ink-3"], [2, 3]);
-    if (hover.alarm) {
-      const a = hover.alarm;
-      const x = atDay(scale, a.raised + 0.5);
-      ring(g, x, mid(rows.find((r) => r.check === a.check)!), backed(a), 5.5);
-      if (FOLLOWS[a.check] === S.ch && drawn) ring(g, x, drawn.Y(a.level), backed(a), 5.5);
-    } else if (hover.ch === S.ch) dot(hover.day);
-  }
-}
-
-function tip(y: number): void {
-  const box = $("tip");
-  if (!hover || drag) {
-    box.hidden = true;
-    return;
-  }
-  const w = W!;
-  const a = hover.alarm;
-  const t = trust(hover.ch, hover.day);
-  const change = real(hover.ch, hover.day);
-  const what = sea(hover.ch, hover.day) ? "Seawater pumped in" : stopped(F, w, hover.day) === "all" ? "Well closed" : "Closed for part of the day";
-  box.replaceChildren(
-    el("small", null, formatDate(w.start, hover.day)),
-    a ? titleOf(a) : label(hover.ch),
-    a ? el("b", null, mark(a), VERDICT[a.behind]) : el("b", null, valueText(F, hover.ch, valueAt(w, hover.ch, hover.day)), square(change ? "change" : t), change ? what : LABEL[t]),
-  );
-  const crew = S.events ? crewDays().filter((e) => Math.abs(e.day - hover!.day) * (scale.x1 - scale.x0) < 6 * (S.hi - S.lo)) : [];
-  if (crew.length && y < chart.top + chart.height) box.append(el("small", null, crew[0].name + ", " + formatDate(w.start, crew[0].day)));
-  box.hidden = false;
-  const x = atDay(scale, hover.day + 0.5);
-  box.style.left = (x + 18 + box.offsetWidth > $("tracks").clientWidth ? x - 18 - box.offsetWidth : x + 18) + "px";
-  box.style.top = clamp(y - box.offsetHeight - 14, 0, height) + "px";
-}
-
-// ---------- window ----------
+// ---------- the days on screen ----------
 let moving = 0;
+/** Where the charts are on their way to. */
+let going: Days | null = null;
 
-/** Moves the window to new days, quickly enough to follow and slowly enough to see where it went. */
-function show(lo: number, hi: number): void {
-  const w = W!;
-  const [a0, b0] = [S.lo, S.hi];
-  const a1 = clamp(Math.round(lo), 0, w.days - 2);
-  const b1 = clamp(Math.round(hi), a1 + 1, w.days - 1);
+/** Goes to the days that a visitor asks for on the charts themselves. The view is theirs from then on. */
+function visit(days: Days, glide: boolean): void {
+  S.own = null;
+  (glide ? show : follow)(days);
+}
+
+/** Goes to some days at once, as they are dragged. */
+function follow([lo, hi]: Days): void {
   cancelAnimationFrame(moving);
-  const settle = () => {
-    S.lo = a1;
-    S.hi = b1;
-    draw();
-    ranges();
-  };
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || (a0 === a1 && b0 === b1)) return settle();
+  going = null;
+  charts.still();
+  Object.assign(S, { lo, hi });
+  draw();
+}
+
+/** Moves to some days, quickly enough to keep up and slowly enough to see where it went. */
+function show([lo, hi]: Days): void {
+  cancelAnimationFrame(moving);
+  charts.still();
+  const [a, b] = [S.lo, S.hi];
+  if (still() || (a === lo && b === hi)) return follow([lo, hi]);
+  going = [lo, hi];
   const began = performance.now();
   const step = (now: number) => {
-    const p = clamp((now - began) / 280, 0, 1);
-    const e = 1 - Math.pow(1 - p, 3);
-    if (p >= 1) return settle();
-    S.lo = Math.round(a0 + (a1 - a0) * e);
-    S.hi = Math.round(b0 + (b1 - b0) * e);
+    const part = clamp((now - began) / 280, 0, 1);
+    if (part >= 1) return follow([lo, hi]);
+    const eased = 1 - Math.pow(1 - part, 3);
+    S.lo = Math.round(a + (lo - a) * eased);
+    S.hi = Math.round(b + (hi - b) * eased);
     draw();
     moving = requestAnimationFrame(step);
   };
   moving = requestAnimationFrame(step);
 }
 
-function around(day: number, span: number): [number, number] {
-  const w = W!;
-  if (span >= w.days * 0.9) return [0, w.days - 1];
-  const lo = clamp(Math.round(day - span / 2), 0, w.days - 1 - span);
-  return [lo, lo + span];
+/** The days to show for one time of a finding: some weeks on both sides of it, or of the day it began where it went on for long. The crew's work comes with the days of flow that show what it did. */
+function daysOf({ e, time }: Open): Days {
+  if (e.around) return e.around;
+  const [from, to] = e.spells[time];
+  const long = to - from + 1;
+  return long > 100 ? around(from, 180, W!.days) : around((from + to) / 2, Math.max(90, Math.round(long * 2.6)), W!.days);
 }
 
-/** Enough of the record to see a fault with what came before and after it. */
-function windowOf(e: Episode, day = e.open.day): [number, number] {
-  const spell = e.spells.length > 2 && day === e.open.day ? [e.from, e.to] : (e.spells.find(([a, b]) => day >= a && day <= b) ?? [e.from, e.to]);
-  const long = spell[1] - spell[0] + 1;
-  return around((spell[0] + spell[1]) / 2, Math.max(150, long * 2.2));
+// ---------- the panel ----------
+/** What is open, in words and numbers. With nothing open a wide screen has the list of everything that was found. */
+function entry(): Filled {
+  const over = S.day != null && FOUND.faults.some((e) => e.cause === "closing" && S.day! >= e.from);
+  if (S.alarm) return alarmPanel(records(), S.alarm, PANEL);
+  if (S.open) return findingPanel(picked(), S.open, FOUND, over, PANEL);
+  if (narrow()) return readingPanel(records(), S.channel, S.day, FOUND, over, PANEL);
+  return S.day == null ? wellPanel(records(), FOUND, S.all, PANEL) : dayPanel(picked(), over, PANEL);
 }
 
-function ranges(): void {
-  const span = S.hi - S.lo;
-  document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
-    const r = b.dataset.r!;
-    b.setAttribute("aria-pressed", String(r === "all" ? span >= W!.days - 1 : Math.abs(+r - span) < 3));
-  });
+/** Where a list stood when something was opened from it, and which entry that was. */
+let left: { top: number; entry: number } | null = null;
+const entries = (list: HTMLElement) => [...list.querySelectorAll("button")];
+
+/** What was on screen last, to start at its top when something else takes its place. */
+let shownIn: unknown = null;
+
+/** Fills the panel of a wide screen. */
+function panel(): void {
+  const side = $("side");
+  if (folded("side")) return side.replaceChildren(folder("side", PANEL.fold), ...rail(W!, FOUND, PANEL));
+  const scrolls = () => side.querySelector<HTMLElement>(".side-in")!;
+  if (shownIn === W && S.day != null && !left) left = { top: scrolls()?.scrollTop ?? 0, entry: entries(side).indexOf(document.activeElement as HTMLButtonElement) };
+  const now = S.alarm ?? S.open?.e ?? (S.day == null ? W : S.about + S.day);
+  const top = now === shownIn ? (scrolls()?.scrollTop ?? 0) : 0;
+  shownIn = now;
+  const { head, says, proof } = entry();
+  rebuilt(side, () => side.replaceChildren(el("header", "card-h", ...head, folder("side", PANEL.fold)), el("div", "side-in", ...says, ...proof)));
+  scrolls().scrollTop = S.day == null && left ? left.top : top;
+  fades(scrolls());
+  if (S.day != null || !left) return;
+  entries(side)[left.entry]?.focus({ preventScroll: true });
+  left = null;
 }
 
-// ---------- the list and the reading ----------
-/** Where the page stood when a reading was opened from the list under the chart, to go back to when it closes. */
-let from: number | null = null;
-
-function side(): void {
-  const open = S.day != null;
-  const inside = () => (S.alarm ? alarmPanel(W!, S.alarm, ALARMS, sheeted()) : reading());
-  $("side").replaceChildren(...(open && !sheeted() ? inside() : list()));
-  if (open && sheeted()) {
-    $("sheet-in").replaceChildren(...inside());
-    openSheet();
-  } else closeSheet();
+/** Folds a pane away, or brings it back. */
+function turn(pane: Pane): void {
+  const now = !folded(pane);
+  fold(pane, now);
+  if (pane === "side") panel();
+  else listReadings($("readings"), shown(), LIST);
+  $(pane).querySelector<HTMLElement>(".fold")?.focus({ preventScroll: true });
 }
 
-/** The picked reading, in the panel beside the chart or in the sheet. */
-function reading(): Node[] {
-  const day = S.day!;
-  const over = ENDINGS.some((e) => e.cause === "closing" && day >= e.from);
-  return readingOf({ field: F, well: W!, channel: S.ch, day, events: S.events, over }, ACTIONS, sheeted());
+/** Brings the panel back where something has been opened in it. */
+const unfold = (): void => fold("side", false);
+
+// ---------- the pages of a narrow screen ----------
+/** What a narrow screen has on it: one of the two lists, or the page of an entry. */
+const screen = () => (S.page || S.day != null ? "entry" : S.tab);
+/** The same by what it is about: a list, a reading, or something that was found. */
+const kind = () => (screen() !== "entry" ? "list" : S.open || S.alarm ? "found" : "reading");
+
+/** The name of what a narrow screen has on it, for the way back to it. */
+function named(): string {
+  if (kind() === "list") return "Well " + W!.name;
+  const title = S.alarm ? titleOf(S.alarm) : S.open ? tell(F, W!, S.open.e).title : F.channels[S.channel].label;
+  return `${W!.name}, ${title[0].toLowerCase()}${title.slice(1)}`;
 }
 
-function close(): void {
-  S.day = null;
-  S.alarm = null;
+/** Adds a step to the browser's history. It returns false where that isn't allowed. */
+let step: () => boolean;
+
+/** Leaves what a narrow screen has on it for a page of another kind. The browser's own way back then leads to it again. From one finding to the next, or from one reading to the next, the way back stays as it is. */
+function leave(to: "reading" | "found"): void {
+  if (!narrow() || kind() === to) return;
+  const name = named();
+  if (S.table) table(false);
+  if (kind() === "list") left = { top: scrollY, entry: entries($(S.tab === "found" ? "side" : "readings")).indexOf(document.activeElement as HTMLButtonElement) };
+  S.before = step() ? name : null;
+}
+
+/** Fills a narrow screen. The page of an entry has its words over the charts, and its numbers under them. */
+function page(): void {
+  const on = (root().dataset.screen = screen());
+  document.querySelectorAll<HTMLElement>("#lists button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tab === S.tab)));
+  if (on === "found") rebuilt($("side"), () => $("side").replaceChildren(...listPanel(records(), FOUND, S.all, PANEL)));
+  else if (on === "readings") rebuilt($("readings"), () => feedReadings($("readings"), shown(), { open: openReading, crew: toggleCrew, crewed }));
+  else {
+    title();
+    key();
+    const { head, says, proof } = entry();
+    for (const [id, nodes] of [["crumb", head], ["about", says], ["proof", proof]] as const) rebuilt($(id), () => $(id).replaceChildren(...nodes));
+  }
+  const now = on === "entry" ? (S.alarm ?? S.open?.e ?? S.channel) : on;
+  if (now === shownIn) return;
+  shownIn = now;
+  if (on === "entry") return scrollTo(0, 0);
+  if (!left) return;
+  scrollTo(0, left.top);
+  entries($(on === "found" ? "side" : "readings"))[left.entry]?.focus({ preventScroll: true });
+  left = null;
+}
+
+/** The line under the name of the large chart: the day that the values beside the names are of, and what was found on it or whether the well was closed. */
+function readout(at: Under | null): void {
+  const box = $("readout");
+  if (!at) return box.replaceChildren("Touch a chart to read its values");
+  const { channel, day, alarm } = at;
+  const open = alarm ? null : findingOf(FOUND, { ...records(), channel, day });
+  const closed = stopped(F, W!, day);
+  const label = trustAt(F, W!, channel, day, S.events);
+  // A finding can hold days with another label than the one that is open, and what made them so stands on the page of the reading.
+  const other = open && open.e === S.open?.e && FLAGGED.has(label) && label !== trustAt(F, W!, S.about, S.day!, S.events);
+  const leads = (says: string, press: () => void) => button("under", press, el("span", null, says));
+  const found =
+    alarm && alarm !== S.alarm
+      ? leads(titleOf(alarm), () => openAlarm(alarm))
+      : open && open.e !== S.open?.e
+        ? leads(tell(F, W!, open.e).title, () => openFinding(open.e, open.time))
+        : other
+          ? leads(`Why it is ${LABEL[label].toLowerCase()}`, () => openReading(channel, day))
+          : closed && el("span", "state", square("change"), closed === "all" ? "Well closed" : "Closed for part of the day");
+  box.replaceChildren(el("span", null, formatDate(W!.start, day, { month: "short" })), found || "");
+}
+
+/** Reads a day on a narrow screen. The page of a reading is about that day from then on, and the page of a finding or an alarm stays as it is. */
+function read(channel: string, day: number): void {
+  if (channel !== S.channel && !S.beside.includes(channel)) return openReading(channel, day);
+  charts.turn(channel, day);
+  if (kind() === "reading") {
+    S.day = day;
+    S.about = S.channel;
+    update();
+  }
+  if (day < S.lo || day > S.hi) show(around(day, Math.min(S.hi - S.lo, 182), W!.days));
+  else draw();
+}
+
+/** Opens the page of a reading on a narrow screen. From a list it shows the whole record, and from the page of another reading the days that were on screen there. */
+function openReading(channel: string, day = screen() === "entry" ? S.day : null): void {
+  const fresh = kind() !== "reading";
+  leave("reading");
+  Object.assign(S, { channel, about: channel, day, alarm: null, open: null, chosen: false, page: true });
+  S.beside = usual(F, W!, channel);
+  if (fresh) [S.lo, S.hi] = day == null ? [0, W!.days - 1] : around(day, 182, W!.days);
+  charts.forget();
   update();
   draw();
-  if (from != null) scrollTo({ top: from });
-  from = null;
 }
 
-/** Brings the chart into the part of the screen the sheet leaves free. */
-function reveal(): void {
-  if (!sheeted() || S.day == null) return;
-  const bar = document.querySelector<HTMLElement>(".bar")!.offsetHeight;
-  const box = $("tracks").getBoundingClientRect();
-  // How far the date under the chart reaches below the top of the sheet.
-  const under = box.top + chart.top + chart.height + 28 - (innerHeight - sheetHeight());
-  if (box.top >= bar && under <= 0) return;
-  scrollTo({ top: scrollY + Math.max(box.top - bar - 14, under), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+/** Puts another reading on a small chart. */
+function swap(at: number, channel: string): void {
+  S.beside = S.beside.map((c, i) => (i === at ? channel : c));
+  key();
+  draw();
 }
 
-function entry(e: Episode): HTMLButtonElement {
-  const { title, when } = tell(F, W!, e);
-  const b = el("button", null, square(e.trust === "valid" ? "change" : e.trust), el("b", null, title), el("small", null, when));
-  b.type = "button";
-  b.onclick = () => {
-    if (sheeted()) from = scrollY;
-    peek = null;
-    go(e, e.open.day);
-  };
-  b.onpointerenter = (ev) => {
-    if (ev.pointerType !== "mouse") return;
-    peek = e;
-    over();
-  };
-  b.onpointerleave = () => {
-    if (peek !== e) return;
-    peek = null;
-    over();
-  };
-  return b;
-}
-
-function list(): Node[] {
-  const names = (Object.keys(LISTS) as (keyof typeof LISTS)[]).map((key) => {
-    const b = el("button", null, LISTS[key]);
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(S.list === key));
-    b.onclick = () => {
-      S.list = key;
-      side();
-    };
-    return b;
-  });
-  const head = el("div", "lists", ...names);
-  head.setAttribute("role", "group");
-  head.setAttribute("aria-label", "What to list");
-  return [head, ...(S.list === "faults" ? faultList() : changeList())];
-}
-
-function faultList(): Node[] {
-  const shown = S.all || FAULTS.length === FIRST + 1 ? FAULTS : FAULTS.slice(0, FIRST);
-  const out: Node[] = [el("div", "found", ...shown.map(entry))];
-  if (FAULTS.length > shown.length) {
-    const more = el("button", "more under", "Show " + (FAULTS.length - shown.length) + " smaller faults");
-    more.type = "button";
-    more.onclick = () => {
-      S.all = true;
-      side();
-    };
-    out.push(more);
+/** Puts the parts of the charts in the order that they have on screen. On a narrow one the meaning of the marks stands under the charts, and the buttons and the table under the strip. */
+function arrange(): void {
+  const [box, head] = [$("charts"), $("charts").querySelector(".card-h")!];
+  if (narrow()) {
+    $("scroll").after($("key"));
+    box.append($("acts"), $("days"));
+  } else {
+    head.append($("acts"));
+    head.after($("key"));
+    $("scroll").after($("days"));
   }
-  if (ENDINGS.length) out.push(el("h2", null, "Outside its working life"), el("div", "found", ...ENDINGS.map(entry)));
-  if (crewDays().length) {
-    const use = el("button", "switch", el("span", null, "Include the crew's reports", el("small", null, "Uses their daily notes to label more readings.")), el("i"));
-    use.type = "button";
-    use.setAttribute("role", "switch");
-    use.setAttribute("aria-checked", String(S.events));
-    use.onclick = toggleEvents;
-    out.push(use);
-  }
-  return out;
 }
 
-function changeList(): Node[] {
+// ---------- what is on screen ----------
+function address(): string {
   const w = W!;
-  const open = (a: Alarm) => () => {
-    if (sheeted()) from = scrollY;
-    openAlarm(a);
-  };
-  const out: Node[] = [el("p", "about", ...lines(about(F, w)))];
-  if (w.alarms.length) out.push(el("div", "found", ...w.alarms.map((a) => alarmEntry(w, a, open(a)))));
-  if (CHANGES.length) out.push(el("h2", null, "Known changes"), el("div", "found", ...CHANGES.map(entry)));
-  return out;
+  if (S.alarm) return alarmHash(w.name, isoOf(w.start, S.alarm.raised), S.events);
+  if (S.day != null) return exploreHash(w.name, S.about, isoOf(w.start, S.day), S.events);
+  return exploreHash(w.name, (narrow() ? S.page : S.channel !== OPENS[w.name]) && S.channel, false, S.events);
 }
 
-/** The key names only what is on screen: estimated volumes and calculated values join it when their groups are open. */
-function keyOf(): void {
-  const on: [mark: string, name: string, means: string][] = [
-    ["valid", LABEL.valid, MEANS.valid],
-    ["suspect", LABEL.suspect, MEANS.suspect],
-    ["failed", LABEL.failed, "Not a real reading."],
-    ["change", "Well closed", "A real change: the well was closed for six hours or more that day, or seawater was pumped into it."],
-  ];
-  if (S.folds.has("volumes") && has(F, W!, "gas")) on.splice(1, 0, ["allocated", LABEL.allocated, MEANS.allocated]);
-  if (S.folds.has("calculated")) on.splice(-1, 0, ["from_failed_input", LABEL.from_failed_input, MEANS.from_failed_input]);
-  $("key").replaceChildren(
-    ...on.map(([mark, name, means]) => {
-      const li = el("li", null, el("span", "km " + mark), name);
-      li.title = means;
-      return li;
-    }),
-  );
-}
-
-// ---------- changing what is shown ----------
-function openFold(): void {
-  const g = groupOf(S.ch);
-  // The reading that the water check follows has a row of its own, so its group stays closed.
-  if (g && !(S.list === "changes" && CHECKS.some((c) => FOLLOWS[c] === S.ch))) S.folds.add(g.key);
-}
-
-function writeHash(): void {
-  const w = W!;
-  const hash = S.day == null ? "#explore/" + w.name : S.alarm ? alarmHash(w.name, isoOf(w.start, S.day)) : exploreHash(w.name, S.ch, isoOf(w.start, S.day), S.events);
+/** Writes the address of what is on screen into the browser's bar. */
+function written(): void {
   try {
-    history.replaceState(null, "", hash);
+    history.replaceState(history.state, "", address());
   } catch {
     // A page inside a frame may not be allowed to change its address.
   }
 }
 
+/** Puts everything but the charts in line with what is on screen. */
 function update(): void {
-  writeHash();
-  side();
-  keyOf();
+  hush();
+  written();
+  if (narrow()) return page();
+  title();
+  key();
+  markReadings($("readings"), shown());
+  panel();
 }
 
-function pick(ch: string, day: number | null): void {
-  const w = W!;
-  S.ch = ch;
-  S.alarm = null;
-  openFold();
-  if (day != null) {
-    S.day = clamp(day, 0, w.days - 1);
-    if (S.day < S.lo || S.day > S.hi) [S.lo, S.hi] = around(S.day, S.hi - S.lo);
+/** Opens the table of days, or puts it away. */
+function table(open: boolean, all = false): void {
+  Object.assign(S, { table: open, every: open && all });
+  $("to-days").setAttribute("aria-pressed", String(open));
+  if (!open) {
+    drawer.close();
+    charts.hold(null);
+  }
+  draw();
+  if (!S.every || every) return;
+  loadAllWells(F.wells.map((w) => w.name))
+    .then((wells) => {
+      every = wells;
+      if (S.table && W) draw();
+    })
+    .catch(() => {});
+}
+
+// ---------- what a visitor can do ----------
+/** Puts a reading on the large chart. If it was on a small one, the two change places. Small ones that no visitor chose go along with it. */
+function enlarge(channel: string, beside: string[]): void {
+  if (S.beside.includes(channel)) S.beside = S.beside.map((c) => (c === channel ? S.channel : c));
+  else if (!S.chosen) S.beside = beside;
+  S.channel = channel;
+}
+
+/** Puts the reading that a visitor chose on the large chart. A panel that holds a day of one reading turns to the same day of this one. A finding or an alarm stays open, since it is about more than one reading. */
+function choose(channel: string): void {
+  if (channel === S.channel) return;
+  S.own = null;
+  enlarge(channel, usual(F, W!, channel));
+  if (S.day != null && !S.open && !S.alarm) {
+    S.about = channel;
+    S.open = findingOf(FOUND, picked());
   }
   update();
   draw();
-  reveal();
+}
+
+/** Puts a reading on a small chart, or takes it off. */
+function compare(channel: string): void {
+  if (S.beside.includes(channel)) S.beside = S.beside.filter((c) => c !== channel);
+  else if (S.beside.length < MOST) S.beside = [...S.beside, channel];
+  else return;
+  S.own = null;
+  S.chosen = true;
+  if (S.table) table(false);
+  update();
+  draw();
+}
+
+/** Opens a reading on some day in the panel. The charts stay as they are, unless they don't have that reading or that day on them. */
+function pick(channel: string, day: number): void {
+  const w = W!;
+  if (narrow()) return read(channel, clamp(day, 0, w.days - 1));
+  S.about = channel;
+  S.day = clamp(day, 0, w.days - 1);
+  S.alarm = null;
+  S.open = findingOf(FOUND, picked());
+  if (![S.channel, ...charted().beside].includes(channel)) enlarge(channel, companions(picked()));
+  unfold();
+  update();
+  if (S.day < S.lo || S.day > S.hi) show(around(S.day, Math.min(S.hi - S.lo, 182), w.days));
+  else draw();
+}
+
+/** The readings to set under the one that is open: those that settle a finding, or those that show what the crew's work did. */
+const settling = (): string[] => (S.open?.e.job ? effectOf(F, W!, S.open.e.job).channels.filter((c) => c !== S.channel) : companions(picked()));
+
+/** Opens a finding at one of its times, with the readings that settle it on the charts. */
+function openFinding(e: Episode, time: number): void {
+  leave("found");
+  S.own ??= view();
+  const { channel, day } = e.at[time];
+  Object.assign(S, { channel, about: channel, day, alarm: null, open: { e, time }, chosen: false });
+  S.beside = settling();
+  charts.forget();
+  charts.point(null);
+  unfold();
+  update();
+  show(daysOf(S.open!));
 }
 
 function openAlarm(a: Alarm): void {
-  S.alarm = a;
-  S.ch = FOLLOWS[a.check];
-  S.day = a.raised;
-  S.list = "changes";
+  leave("found");
+  S.own ??= view();
+  const channel = FOLLOWS[a.check];
+  Object.assign(S, { channel, about: channel, day: a.raised, alarm: a, open: null, chosen: false });
+  S.beside = showsOf(a).filter((c) => has(F, W!, c));
+  charts.forget();
+  unfold();
   update();
-  show(...daysAround(W!, a));
-  reveal();
+  show(daysAround(W!, a));
 }
 
-/** Opens one fault at a day, with the window on it. */
-function go(e: Episode, day: number): void {
-  S.alarm = null;
-  S.list = e.trust === "valid" ? "changes" : "faults";
-  S.ch = e.open.channel;
-  S.day = day;
-  openFold();
+/** Goes back to the list, and on a wide screen to the charts as they were before the entry was opened. */
+function back(): void {
+  if (narrow()) {
+    if (S.before) return history.back();
+    Object.assign(S, { day: null, alarm: null, open: null, own: null, page: false });
+    return update();
+  }
+  const { own } = S;
+  const [lo, hi] = own ? [own.lo, own.hi] : [S.lo, S.hi];
+  Object.assign(S, { day: null, alarm: null, open: null, own: null }, own && { channel: own.channel, beside: own.beside, chosen: own.chosen });
   update();
-  show(...windowOf(e, day));
-  reveal();
+  show([lo, hi]);
 }
 
-function toggleEvents(): void {
+/** Opens the first day whose labels the crew's reports changed, on the reading that is on the large chart where it's one of those. */
+function crewed(): void {
+  const { day, channels } = firstChange(W!)!;
+  pick(channels.includes(S.channel) ? S.channel : channels[0], day);
+}
+
+function toggleCrew(): void {
   S.events = !S.events;
-  find();
+  FOUND = findAll(F, W!, S.events);
+  if (S.day != null && !S.alarm) S.open = findingOf(FOUND, picked());
+  if (!narrow()) rebuilt($("readings"), () => listReadings($("readings"), shown(), LIST));
   update();
   draw();
 }
 
-function find(): void {
-  const all = episodes(F, W!, S.events);
-  const shut = shutIns(F, W!);
-  FAULTS = all.filter((e) => e.trust !== "valid" && !OUTSIDE.includes(e.cause));
-  ENDINGS = all.filter((e) => OUTSIDE.includes(e.cause)).sort((a, b) => a.from - b.from);
-  CHANGES = [...jobsOf(F, W!), ...all.filter((e) => e.trust === "valid"), ...(shut ? [shut] : [])];
+/** Opens what comes before or after the open entry in its part of the list, or the first fault where nothing is open. */
+function along(by: 1 | -1): void {
+  const { faults, changes } = FOUND;
+  if (S.alarm) {
+    const next = W!.alarms[W!.alarms.indexOf(S.alarm) + by];
+    if (next) openAlarm(next);
+    return;
+  }
+  const row = S.open && changes.includes(S.open.e) ? changes : faults;
+  const next = row[S.open ? row.indexOf(S.open.e) + by : 0];
+  if (next) openFinding(next, next.at.indexOf(next.open));
 }
 
-/** The next stretch of flagged days, in the order they happened. */
-function nextFault(dir: 1 | -1): { e: Episode; day: number } | undefined {
-  const w = W!;
-  const key = (d: number, ch: string) => d * 100 + w.order.indexOf(ch);
-  const at = key(S.day ?? (dir > 0 ? -1 : w.days), S.ch);
-  const starts = [...FAULTS, ...ENDINGS].flatMap((e) => e.spells.map(([day]) => ({ e, day, at: key(day, e.open.channel) }))).sort((a, b) => a.at - b.at);
-  return dir > 0 ? starts.find((s) => s.at > at) : starts.reverse().find((s) => s.at < at);
-}
+const PANEL: PanelActions & { reading: (channel: string) => void } = {
+  fold: () => turn("side"),
+  back,
+  before: () => (narrow() ? (S.before ?? "Well " + W!.name) : "All findings"),
+  part: (part) => {
+    unfold();
+    left = null;
+    if (S.day != null) back();
+    else panel();
+    $("side").querySelector(`[data-part="${part}"]`)?.scrollIntoView({ block: "start" });
+    $("side").querySelector<HTMLElement>(`[data-part="${part}"] .entry`)?.focus({ preventScroll: true });
+  },
+  open: openFinding,
+  alarm: openAlarm,
+  point: (e) => charts.point(e),
+  more: (part) => {
+    S.all.add(part);
+    if (narrow()) page();
+    else panel();
+    // The button is gone, and the keyboard goes on with the first of the entries that it brought.
+    $("side").querySelectorAll<HTMLElement>(`[data-part="${part}"] .entry`)[FIRST]?.focus({ preventScroll: true });
+  },
+  wells: () => {
+    table(true, true);
+    if (narrow()) $("days").scrollIntoView({ block: "center" });
+  },
+  reading: (channel) => openReading(channel),
+};
 
+const LIST = { open: choose, compare, crew: toggleCrew, crewed, fold: () => turn("readings") };
+
+// ---------- opening the page ----------
 /** The well that a link names, or the one that was open last. */
 const wellOf = (route: Route): string => (route.well && SAID[route.well] ? route.well : S.well);
 
-/** Names the wells to choose from, and says what the open one did. */
-function say(name: string): void {
+/** Names the wells to choose from. */
+function names(name: string): void {
   const box = $("picker");
   if (!box.childNodes.length) {
-    for (const well of Object.keys(SAID)) {
-      const b = el("button", null, well);
-      b.type = "button";
-      b.onclick = () => (location.hash = "#explore/" + well);
-      box.append(b);
-    }
+    box.append(
+      ...Object.keys(SAID).map((well) =>
+        explain(button(null, () => go(well), well), () => means("Well " + well, SAID[well])),
+      ),
+    );
   }
-  box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === name)));
-  $("w-said").replaceChildren(el("b", null, "Well " + name), " ", ...lines(SAID[name]));
+  for (const b of box.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.textContent === name));
+  $("w-name").textContent = $("which").firstElementChild!.textContent = "Well " + name;
+  $("said").replaceChildren(...lines(SAID[name]));
+  tie($("said"));
 }
+
+/** Goes to another well, with the reading that a visitor chose. The well that is open goes back to how it opens, and one that is still on its way stays away. */
+function go(well: string): void {
+  const channel = (S.own ?? S).channel;
+  if (!W || well !== S.well) return void (location.hash = exploreHash(well, !narrow() && !!W && channel !== OPENS[S.well] && channel, false, S.events));
+  ticket++;
+  waiting(false);
+  document.querySelector(".failed-load")?.remove();
+  names(well);
+  Object.assign(S, { channel: OPENS[well], chosen: false, day: null, alarm: null, open: null, own: null, page: false, before: null });
+  S.beside = usual(F, W, S.channel);
+  left = null;
+  charts.forget();
+  update();
+  show([0, W.days - 1]);
+}
+
+/** Dims the charts of the last well while the next one is on its way. */
+const waiting = (on: boolean) => void $("desk").classList.toggle("loading", on);
 
 /** What the page can show before the first well's record is here. */
 export function introduce(route: Route): void {
-  if (!W) say(wellOf(route));
+  if (W) return;
+  names(wellOf(route));
+  if (narrow()) root().dataset.screen = route.channel || route.date ? "entry" : S.tab;
 }
 
-export async function openWells(field: Field, route: Route): Promise<void> {
+/** Opens the well that the address names, at what it says of it. `kept` is what the page had on it when a visitor left it, where this is the way back to it. */
+export async function openWells(field: Field, route: Route, kept: Kept | null = null): Promise<void> {
   F = field;
   const name = wellOf(route);
   const mine = ++ticket;
-  const w = await loadWell(name);
+  // Until its file is here, the well has its name marked and the charts of the last one are dimmed.
+  if (W) names(name);
+  waiting(true);
+  const w = await loadWell(name).catch((error: unknown) => {
+    if (mine === ticket && W) {
+      // The last well is still here, and can be used as before.
+      waiting(false);
+      names(S.well);
+      written();
+    }
+    throw error;
+  });
   if (mine !== ticket) return;
-  const fresh = !W || W.name !== name;
+  waiting(false);
+  const last = S.own ?? view();
+  cancelAnimationFrame(moving);
+  going = null;
+  calendar.close(false);
+  charts.forget();
+  const from = W;
   W = w;
   S.well = name;
   S.events = !!route.events;
-  find();
+  FOUND = findAll(F, w, S.events);
+  const fresh = from?.name !== name;
+  Object.assign(S, { own: null, before: null });
   if (fresh) {
-    // The volumes open by themselves on an injector, so they close again on the next well.
-    for (const f of ["volumes", "calculated"] as const) S.folds.delete(f);
-    S.all = false;
-    S.lo = 0;
-    S.hi = w.days - 1;
-    S.ch = OPENS[name];
+    S.all.clear();
+    // The reading, the ones beside it and the dates that a visitor chose stay for the next well, where it has them.
+    S.channel = from && last.channel !== OPENS[from.name] && has(F, w, last.channel) ? last.channel : OPENS[name];
+    const beside = last.beside.filter((c) => c !== S.channel && has(F, w, c));
+    S.chosen = last.chosen && (beside.length > 0 || !last.beside.length);
+    S.beside = S.chosen ? beside : usual(F, w, S.channel);
+    [S.lo, S.hi] = from && last.hi - last.lo < from.days - 1 ? sameDays(from, w, last) : [0, w.days - 1];
   }
-  if (route.channel && w.channels[route.channel]) S.ch = route.channel;
-  S.day = route.date ? clamp(dayOf(w.start, route.date), 0, w.days - 1) : null;
-  S.alarm = (route.alarm && route.date && alarmOn(w, route.date)) || null;
-  if (S.alarm) {
-    S.ch = FOLLOWS[S.alarm.check];
-    S.list = "changes";
-  } else if (route.alarm) S.day = null;
-  from = null;
-  openFold();
-  if (S.alarm) [S.lo, S.hi] = daysAround(w, S.alarm);
-  else if (S.day != null) {
-    const d = S.day;
-    const e = [...FAULTS, ...ENDINGS].find((x) => x.channels.includes(S.ch) && x.spells.some(([a, b]) => d >= a && d <= b));
-    [S.lo, S.hi] = e ? windowOf(e, d) : around(d, 182);
+  const channel = route.channel && has(F, w, route.channel) ? route.channel : null;
+  Object.assign(S, { day: null, alarm: null, open: null, page: !!channel });
+  if (fresh || !narrow()) left = null;
+  const alarm = route.alarm && route.date ? alarmOn(w, route.date) : undefined;
+  if (alarm) {
+    S.channel = S.about = FOLLOWS[alarm.check];
+    Object.assign(S, { day: alarm.raised, alarm, chosen: false });
+    S.beside = showsOf(alarm).filter((c) => has(F, w, c));
+    [S.lo, S.hi] = daysAround(w, alarm);
+  } else if (channel && route.date) {
+    S.channel = S.about = channel;
+    S.day = clamp(dayOf(w.start, route.date), 0, w.days - 1);
+    S.open = findingOf(FOUND, picked());
+    if (!S.chosen || S.beside.includes(channel)) {
+      S.chosen = false;
+      S.beside = settling();
+    }
+    [S.lo, S.hi] = S.open ? daysOf(S.open) : around(S.day, 90, w.days);
+    if (S.day < S.lo || S.day > S.hi) [S.lo, S.hi] = around(S.day, 180, w.days);
+  } else if (channel && channel !== S.channel) {
+    S.channel = channel;
+    S.chosen = false;
+    S.beside = usual(F, w, channel);
   }
-  say(name);
-  side();
-  keyOf();
+  if (route.days) [S.lo, S.hi] = between(dayOf(w.start, route.days[0]), dayOf(w.start, route.days[1]), w.days);
+  if (route.beside) {
+    S.beside = route.beside.filter((c) => c !== S.channel && has(F, w, c)).slice(0, MOST);
+    S.chosen = true;
+  }
+  if (kept?.well === name) {
+    Object.assign(S, kept.view, { tab: kept.tab, all: new Set(kept.all), own: kept.own, before: kept.before });
+    if (kept.reading) S.open = null;
+  }
+  names(name);
+  if (!narrow()) listReadings($("readings"), shown(), LIST);
+  update();
   draw();
-  ranges();
-  if (sheeted()) requestAnimationFrame(reveal);
 }
 
+/** The dates that were on screen for one well, on the record of another. All of its record where it has too few of them. */
+function sameDays(from: Well, to: Well, on: View): Days {
+  const [lo, hi] = [on.lo, on.hi].map((day) => dayOf(to.start, isoOf(from.start, day)));
+  return lo >= 0 && hi < to.days ? [lo, hi] : [0, to.days - 1];
+}
+
+/** Lays a well out for paper: what is open, with the charts as the picture that a visitor can save, or everything that was found on the well. */
+function sheet(): void {
+  const open = S.day != null || (narrow() && S.page);
+  const { says, proof } = open ? entry() : { says: [], proof: listPanel(records(), FOUND, new Set(Object.keys(PARTS) as Part[]), PANEL) };
+  $("printed").replaceChildren(el("p", "said", ...lines(SAID[W!.name])), ...says, pictureOf(shown()), ...proof);
+}
+
+/** Draws the page again, in new colours or at a new size. */
 export function redrawWells(): void {
   if (!W) return;
-  draw();
-  side();
-}
-
-export const leaveWells = closeSheet;
-
-const ACTIONS: Actions = {
-  close,
-  pick,
-  step: (by) => {
-    const to = nextFault(by);
-    return to && (() => go(to.e, to.day));
-  },
-  save: () => savePicture(F, W!, S.ch, [S.lo, S.hi], S.events, S.alarm),
-};
-
-const ALARMS: AlarmActions = {
-  close,
-  step: (by) => {
-    const to = W!.alarms[W!.alarms.indexOf(S.alarm!) + by];
-    return to && (() => openAlarm(to));
-  },
-  save: ACTIONS.save,
-};
-
-// ---------- pointer and keys ----------
-function hit(ev: PointerEvent): { x: number; y: number; day: number; ch: string | null; alarm: Alarm | null } {
-  const box = $("over").getBoundingClientRect();
-  const x = ev.clientX - box.left;
-  const y = ev.clientY - box.top;
-  const r = rows.find((r) => striped(r) && r.kind !== "fold" && y >= r.y && y < r.y + r.h);
-  const day = dayAt(scale, clamp(x, scale.x0, scale.x1 - 1));
-  const alarm = ringAt(x, y, r?.check, ev.pointerType === "mouse" ? 9 : 22);
-  if (alarm) return { x, y, day: alarm.raised, ch: FOLLOWS[alarm.check], alarm };
-  // The row of closed days belongs to the whole well, so it tells what the open reading did that day.
-  if (r?.kind === "shut") return { x, y, day: nearest(day, (d) => !!stopped(F, W!, d)), ch: S.ch, alarm };
-  const ch = y <= chart.top + chart.height + 6 ? S.ch : r?.ch && W!.channels[r.ch] ? r.ch : null;
-  return { x, y, day: ch ? nearest(day, (d) => ["failed", "suspect", "from_failed_input"].includes(trust(ch, d))) : day, ch, alarm };
-}
-
-/** The alarm whose circle is under the pointer, on the row of its check or on the chart, within `reach` pixels. */
-function ringAt(x: number, y: number, check: Check | undefined, reach: number): Alarm | null {
-  let found: Alarm | null = null;
-  let least = reach;
-  for (const a of W!.alarms) {
-    if (a.raised < S.lo || a.raised > S.hi) continue;
-    const near = check ? a.check === check : FOLLOWS[a.check] === S.ch && !!drawn && Math.abs(drawn.Y(a.level) - y) <= reach;
-    const off = Math.abs(atDay(scale, a.raised + 0.5) - x);
-    if (!near || off > least) continue;
-    least = off;
-    found = a;
+  if (paper()) return sheet();
+  $("printed").replaceChildren();
+  hush();
+  calendar.close(false);
+  arrange();
+  if (narrow()) page();
+  else {
+    delete root().dataset.screen;
+    title();
+    key();
+    listReadings($("readings"), shown(), LIST);
+    panel();
   }
-  return found;
+  draw();
 }
 
-/** The day that a pointer on or beside a narrow mark is meant for: the closest one, within a few pixels, that has the mark. */
-function nearest(day: number, has: (d: number) => boolean): number {
-  const reach = Math.ceil((4 * (S.hi - S.lo)) / (scale.x1 - scale.x0));
-  for (let k = 0; k <= reach; k++) for (const d of [day - k, day + k]) if (d >= 0 && d < W!.days && has(d)) return d;
-  return day;
+export const leaveWells = hush;
+
+/** Makes the page answer to a visitor. `forward` adds a step to the browser's history. */
+export function bindWells(forward: () => boolean): void {
+  step = forward;
+  const days = (to: Days) => visit(to, false);
+  const zoom = (to: Days) => visit(to, true);
+  charts = new Charts({ pick, alarm: openAlarm, days, zoom, enlarge: choose, remove: compare, read: readout, swap });
+  whole = new Whole({ days, zoom, alarm: openAlarm });
+  calendar = new Calendar((day) => pick(S.channel, day), zoom);
+  drawer = new Drawer({
+    pick,
+    visit: (well, channel, iso) => (location.hash = exploreHash(well, channel, iso, S.events)),
+    turn: (all) => table(true, all),
+    hold: (to, moved) => {
+      charts.hold(to);
+      if (!moved) return;
+      // The charts follow the table to days that they don't show.
+      if (to[0] < S.lo || to[1] > S.hi) visit(around((to[0] + to[1]) / 2, S.hi - S.lo, W!.days), false);
+      else drawer.draw(shown(), S.every, every);
+    },
+    close: () => {
+      table(false);
+      $("to-days").focus({ preventScroll: true });
+    },
+  });
+  arrange();
+  bindButtons();
+  bindKeys();
+  // The name of the well takes the place of the site's once the row of wells has left the screen.
+  new IntersectionObserver((seen) => root().classList.toggle("past-wells", !seen[seen.length - 1].isIntersecting), { rootMargin: `-${$("which").parentElement!.offsetHeight}px 0px 0px` }).observe($("picker"));
+  // On a wide screen the charts are as tall as the window leaves them.
+  let size = "";
+  new ResizeObserver(([{ contentRect }]) => {
+    const now = [contentRect.width, contentRect.height].map(Math.round).join();
+    if (!W || narrow() || now === size || !contentRect.height) return;
+    size = now;
+    draw();
+  }).observe($("stage"));
 }
 
-export function bindWells(): void {
-  const canvas = $<HTMLCanvasElement>("over");
-  bindSheet(close);
-  let down: number | null = null;
-  canvas.addEventListener("pointermove", (ev) => {
-    if (!W) return;
-    const h = hit(ev);
-    if (down != null && ev.pointerType === "mouse" && Math.abs(h.x - down) > 6) {
-      drag = { from: down, to: clamp(h.x, scale.x0, scale.x1) };
-      hover = null;
-    } else if (ev.pointerType === "mouse" && h.x >= scale.x0 && h.ch) hover = { x: h.x, day: h.day, ch: h.ch, alarm: h.alarm };
-    else hover = null;
-    over();
-    tip(h.y);
-  });
-  canvas.addEventListener("pointerleave", () => {
-    hover = null;
-    if (W) over();
-    tip(0);
-  });
-  canvas.addEventListener("pointerdown", (ev) => {
-    const h = hit(ev);
-    if (h.x >= scale.x0) down = h.x;
-    if (ev.pointerType === "mouse") canvas.setPointerCapture(ev.pointerId);
-  });
-  canvas.addEventListener("pointercancel", () => {
-    down = null;
-    drag = null;
-  });
-  canvas.addEventListener("pointerup", (ev) => {
-    if (!W || down == null) return;
-    const h = hit(ev);
-    if (drag) {
-      const a = dayAt(scale, Math.min(drag.from, drag.to));
-      const b = dayAt(scale, Math.max(drag.from, drag.to));
-      drag = null;
-      down = null;
-      if (b - a >= 6) show(a, b);
-      else over();
-      return;
-    }
-    down = null;
-    if (h.alarm) openAlarm(h.alarm);
-    else if (h.ch && h.x >= scale.x0) pick(h.ch, h.day);
-  });
-  canvas.addEventListener("dblclick", () => W && show(0, W.days - 1));
-  // A browser gives a finger's tap to the closest thing that takes a click, which would be the name above a strip.
-  canvas.addEventListener("click", () => {});
+/** The day that a shorter stretch is centred on: the picked one, or the middle of what is on screen. With all of the record on screen, that is where the first thing listed began. */
+function middle(): number {
+  const day = at();
+  if (day != null) return day;
+  const all = S.hi - S.lo >= W!.days - 1;
+  return all && FOUND.faults.length ? FOUND.faults[0].open.day : (S.lo + S.hi) / 2;
+}
+
+/** Says on a button for a moment what a press did. */
+function say(b: HTMLElement, did: string): void {
+  const words = b.querySelector("span")!;
+  words.dataset.name ??= words.textContent!;
+  words.textContent = did;
+  setTimeout(() => (words.textContent = words.dataset.name!), 1800);
+}
+
+/** A link to all that is on screen: the reading that it opens on, the others on the charts, and the days. */
+function linkHere(): string {
+  const first = S.day == null ? S.channel : S.about;
+  const beside = [S.channel, ...S.beside].filter((c) => c !== first);
+  const [lo, hi] = going ?? [S.lo, S.hi];
+  return new URL(shownHash(address(), [isoOf(W!.start, lo), isoOf(W!.start, hi)], beside), location.href).href;
+}
+
+function bindButtons(): void {
   document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
     b.onclick = () => {
       if (!W) return;
       const r = b.dataset.r!;
-      const [lo, hi] = r === "all" ? [0, W.days - 1] : around(S.day ?? (S.lo + S.hi) / 2, +r);
-      show(lo, hi);
+      visit(r === "all" ? [0, W.days - 1] : around(middle(), +r, W.days), true);
     };
   });
+  $("to-days").onclick = () => W && table(!S.table);
+  $("to-save").onclick = () => {
+    if (!W) return;
+    if (going) follow(going);
+    savePicture(shown());
+    say($("to-save"), "Chart saved");
+  };
+  for (const [id, says] of [
+    ["to-days", "The numbers behind the charts, day by day"],
+    ["to-save", "Save the charts as a picture"],
+    ["to-date", "Go to a day, or choose the days to show"],
+    ["to-copy", "Copy a link to what is on screen: the well, its readings and the days"],
+  ]) explain($(id), () => [el("p", null, says)]);
+  $("to-copy").onclick = async () => {
+    if (!W) return;
+    let did = "Link copied";
+    try {
+      await navigator.clipboard.writeText(linkHere());
+    } catch {
+      did = "Copying isn't allowed here";
+    }
+    say($("to-copy"), did);
+  };
+  $("which").onclick = () => {
+    scrollTo({ top: 0, behavior: still() ? "auto" : "smooth" });
+    $("picker").querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  };
+  document.querySelectorAll<HTMLButtonElement>("#lists button").forEach((b) => {
+    b.onclick = () => {
+      S.tab = b.dataset.tab as typeof S.tab;
+      if (W) update();
+    };
+  });
+}
+
+function bindKeys(): void {
   addEventListener("keydown", (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey || !W) return;
-    if (document.documentElement.dataset.page !== "explore") return;
+    if (root().dataset.page !== "explore") return;
     if (/^(INPUT|SELECT|TEXTAREA)$/.test((ev.target as HTMLElement).tagName)) return;
     const k = ev.key.toLowerCase();
-    if (k === "j" || k === "k") (S.alarm ? ALARMS : ACTIONS).step(k === "j" ? 1 : -1)?.();
-    else if (k === "e") toggleEvents();
-    else if (k === "escape" && S.day != null) close();
-    else if ((k === "arrowright" || k === "arrowleft") && S.day != null) {
+    if (k === "j" || k === "k") along(k === "j" ? 1 : -1);
+    else if (k === "e") toggleCrew();
+    else if (k === "escape") {
+      if (S.table) table(false);
+      else if (S.day != null || (narrow() && S.page)) back();
+    } else if ((k === "arrowright" || k === "arrowleft") && S.day != null && !S.alarm) {
       ev.preventDefault();
-      pick(S.ch, S.day + (k === "arrowright" ? 1 : -1) * (ev.shiftKey ? 30 : 1));
+      charts.still();
+      pick(S.about, at()! + (k === "arrowright" ? 1 : -1) * (ev.shiftKey ? 30 : 1));
     }
   });
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alarmOn, CHECKS, FOLLOWS } from "./alarms";
 import { exploreHash, isoOf, parseHash, reasonsAt, stopped } from "./model";
-import { GROUPS } from "./rules";
+import { GROUPS, idOf, ruleOf } from "./rulebook";
 import { dayIn, field, well } from "./testdata";
 
 const rules = GROUPS.flatMap((g) => g.rules.map((r) => ({ ...r, blue: !!g.blue })));
@@ -11,10 +11,21 @@ describe("the Rules page", () => {
   it("has every rule once, and names a part of a rule that lets a real change through and the checks for changes", () => {
     const codes = rules.filter((r) => r.code && !r.name).map((r) => r.code);
     expect(codes).toHaveLength(17);
-    expect([...codes].sort()).toEqual(Object.keys(field.rules).sort());
-    expect(rules.filter((r) => r.name).map((r) => [r.code, r.name])).toEqual([["", "Well shut in"], ["R6", "Seawater pumped in"], ["", "Sudden changes"], ["", "Rises in water"]]);
+    // The check for sudden changes sets a label too, on the days that it can't judge, so the file has its name among the rules.
+    const { sudden, ...own } = field.rules;
+    expect([...codes].sort()).toEqual(Object.keys(own).sort());
+    expect(rules.filter((r) => r.name).map((r) => [r.code, r.name])).toEqual([["", "Well closed"], ["R6", "Seawater pumped in"], ["", sudden], ["", "Rises in water"]]);
     // A link such as #rules/sudden opens the page at that check.
     expect(rules.filter((r) => r.check).map((r) => [r.check, r.id])).toEqual(CHECKS.map((check) => [check, check]));
+  });
+
+  it("can be named and explained from its address, wherever a reading or an alarm rests on it", () => {
+    const named = [...new Set(Object.values(field.reasons).map((r) => r.rule)), "seawater", ...CHECKS];
+    expect(named.length).toBeGreaterThan(18);
+    for (const id of named) expect([/^[A-Z][a-z]/.test(ruleOf(field, id).name), /^[A-Z].*\.$/.test(ruleOf(field, id).says)], id).toEqual([true, true]);
+    expect([ruleOf(field, "R3").name, ruleOf(field, "seawater").name, ruleOf(field, "water").name]).toEqual([field.rules.R3, "Seawater pumped in", "Rises in water"]);
+    const own = rules.map(idOf).filter(Boolean);
+    expect(new Set(own).size).toBe(own.length);
   });
 
   it("shows a stretch of the record for every rule that found something", () => {

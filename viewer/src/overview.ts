@@ -1,7 +1,7 @@
 // The first page's drawings: the health map of all seven wells, the two drops, and the alarms for changes. Its words are in
 // index.html, and the field file holds all that is drawn, so nothing waits for the wells' own files.
 import { atDay, C, dayAt, FONT, setup, ticks, wellRow, type Scale } from "./draw";
-import { $, el, link, paper, phone } from "./dom";
+import { $, el, link, paper, phone, roomIn } from "./dom";
 import { DropChart, DROPS } from "./drops";
 import { circles, ExampleChart, EXAMPLES } from "./examples";
 import { follow } from "./follow";
@@ -60,8 +60,7 @@ function drawMap(): void {
   const listed = innerWidth <= 1100 || paper();
   row = rowOf(small);
   head = headOf(listed);
-  // A sheet of A4 holds about a thousand pixels of drawing.
-  const w = paper() ? Math.min(box.clientWidth, 1000) : box.clientWidth;
+  const w = roomIn(box);
   const h = mapHeight(wells.length, small, listed);
   const { g } = setup(box.querySelector("canvas")!, w, h);
   start = wells.map((x) => x.start).sort()[0];

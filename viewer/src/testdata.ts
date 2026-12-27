@@ -26,14 +26,23 @@ export function dayIn(w: Stretch, iso: string): number {
   return day;
 }
 
-/** A stand-in for a canvas that keeps each rectangle drawn on it, with its colour. */
-export function drawing() {
+/** A stand-in for a canvas that keeps each rectangle and each piece of text drawn on it, with its colour. A character is seven pixels wide on it, and a text is kept by its left edge. `sharp` is the number of pixels of the screen for each pixel of the page. */
+export function drawing(sharp = 1) {
   const boxes: { colour: string; x: number; y: number; w: number; h: number }[] = [];
-  const g = {
+  const words: { text: string; x: number; y: number }[] = [];
+  const width = (text: string) => text.length * 7;
+  const own = {
     fillStyle: "",
+    textAlign: "left",
     fillRect(x: number, y: number, w: number, h: number) {
-      boxes.push({ colour: this.fillStyle, x, y, w, h });
+      boxes.push({ colour: own.fillStyle, x, y, w, h });
     },
+    fillText(text: string, x: number, y: number) {
+      words.push({ text, x: x - { left: 0, center: 0.5, right: 1 }[own.textAlign]! * width(text), y });
+    },
+    measureText: (text: string) => ({ width: width(text) }),
+    getTransform: () => ({ a: sharp }),
   };
-  return { g: g as unknown as CanvasRenderingContext2D, boxes };
+  const g = new Proxy(own as Record<string, unknown>, { get: (all, name: string) => all[name] ?? (() => {}) });
+  return { g: g as unknown as CanvasRenderingContext2D, boxes, words };
 }

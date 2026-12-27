@@ -383,6 +383,9 @@ def test_f14_and_f11_in_may_2014(explained, readings):
         hours = readings.loc[well].loc["2014-05-07":"2014-05-11", "hours"]
         assert (hours[["2014-05-08", "2014-05-09"]] < 24).all()
         assert hours[["2014-05-07", "2014-05-11"]].tolist() == [24, 24]
+    pumped = readings["wi"].groupby("date").sum(min_count=1)
+    assert pumped["2014-05-09":"2014-05-13"].max() < 1
+    assert pumped[["2014-05-08", "2014-05-14"]].min() > 5000
 
 
 def test_the_command_writes_the_scores(table, tmp_path, monkeypatch, capsys):

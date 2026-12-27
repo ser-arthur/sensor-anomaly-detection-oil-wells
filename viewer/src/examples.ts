@@ -1,8 +1,8 @@
 // The first page's part on changes in the wells: an alarm from each check on a chart of its own, and a circle for every
 // alarm on record.
-import { backed, CHECKS, drawAlone, FOLLOWS, headOf, KEY, mark, NAME, titleOf } from "./alarms";
+import { BEHIND, CHECKS, drawAlone, FOLLOWS, headOf, KEY, mark, NAME, titleOf } from "./alarms";
 import { atDay, C, dayAt, FONT, line, ring, setup, ticks, type Scale } from "./draw";
-import { $, el, link, phone } from "./dom";
+import { $, el, link, phone, roomIn } from "./dom";
 import { follow } from "./follow";
 import { alarmHash, clamp, formatDate, isoOf, valueAt } from "./model";
 import { valueText } from "./reading";
@@ -51,7 +51,7 @@ export class ExampleChart {
   draw(): void {
     const { field, well, channel } = this;
     const [alarm] = well.alarms;
-    const w = this.box.clientWidth;
+    const w = roomIn(this.box);
     const h = exampleHeight(phone());
     const { g } = setup(this.canvas, w, h);
     const s = (this.scale = { lo: 0, hi: well.days - 1, x0: GUTTER, x1: w });
@@ -60,7 +60,7 @@ export class ExampleChart {
     this.foot = box.height;
     const drawn = line(g, field, well, channel, s, false, { top: head, height: box.height - head, labels: "left", lines: 3, unit: channel !== "index", lw: 1.25, quiet: true, dots: false });
     drawAlone(g, field, well, alarm, s, drawn, box);
-    ring(g, atDay(s, alarm.raised + 0.5), drawn.Y(alarm.level), backed(alarm), 5.5);
+    ring(g, atDay(s, alarm.raised + 0.5), drawn.Y(alarm.level), alarm.behind, 5.5);
     g.font = `13px ${FONT}`;
     g.textAlign = "center";
     g.fillStyle = C["ink-3"];
@@ -68,12 +68,12 @@ export class ExampleChart {
   }
 }
 
-/** The alarms of each check, with those that something backs ahead of the others. */
+/** The alarms of each check, with the strongest evidence first. */
 export const inRows = (alarms: ListedAlarm[]): ListedAlarm[][] =>
-  CHECKS.map((check) => alarms.filter((a) => a.check === check).sort((a, b) => Number(backed(b)) - Number(backed(a))));
+  CHECKS.map((check) => alarms.filter((a) => a.check === check).sort((a, b) => BEHIND.indexOf(a.behind) - BEHIND.indexOf(b.behind)));
 
 /** What a circle stands for, for a pointer that rests on it and for a reader that speaks. */
-export const saysOf = (a: ListedAlarm): string => `${a.well}, ${formatDate(a.date, 0)}: ${titleOf(a).toLowerCase()}, ${(backed(a) ? KEY.full : KEY.hollow).toLowerCase()}`;
+export const saysOf = (a: ListedAlarm): string => `${a.well}, ${formatDate(a.date, 0)}: ${titleOf(a).toLowerCase()}, ${KEY[a.behind].replace(/^[A-Z]/, (x) => x.toLowerCase())}`;
 
 /** Every alarm as a circle that opens it, in a row for each check. */
 export function circles(alarms: ListedAlarm[]): HTMLElement[] {

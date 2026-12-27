@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import page from "../index.html?raw";
-import { alarmOn, backed, eventOf, KEY, SPAN } from "./alarms";
+import { alarmOn, BEHIND, eventOf, KEY, SPAN } from "./alarms";
 import { EXAMPLES, inRows, saysOf } from "./examples";
 import { alarmHash, formatDate, isoOf, parseHash, valueAt } from "./model";
 import { dayIn, field, well } from "./testdata";
+import type { Alarm } from "./types";
 
+/** Whether something besides the readings points to the change. */
+const backed = ({ behind }: Pick<Alarm, "behind">) => behind !== "nothing";
 const boxes = page.split('<article class="example">').slice(1);
 const examples = field.changes.map((of, i) => ({ of, id: EXAMPLES[i], box: boxes[i], a: of.alarms[0], channel: Object.keys(of.channels)[0] }));
 
@@ -53,11 +56,17 @@ describe("the two changes on the first page", () => {
 describe("the circles on the first page", () => {
   const rows = inRows(field.alarms);
 
-  it("are every alarm once, in a row for each check, with the backed ones first", () => {
+  it("are every alarm once, in a row for each check, with the strongest evidence first", () => {
     expect(field.alarms).toHaveLength(28);
     expect(rows.map((row) => [row.length, row.filter(backed).length])).toEqual([[19, 7], [9, 4]]);
-    for (const row of rows) expect(row.map(backed)).toEqual([...row.map(backed)].sort((a, b) => Number(b) - Number(a)));
+    for (const row of rows) expect(row.map((a) => BEHIND.indexOf(a.behind))).toEqual([...row.map((a) => BEHIND.indexOf(a.behind))].sort());
+    expect(BEHIND.map((behind) => rows.map((row) => row.filter((a) => a.behind === behind).length))).toEqual([[5, 1], [2, 3], [12, 5]]);
     expect(new Set(rows.flat()).size).toBe(28);
+  });
+
+  it("have a key that names each kind of circle", () => {
+    const key = page.slice(page.indexOf('id="circles"')).match(/<ul class="key">([\s\S]*?)<\/ul>/)?.[1] ?? "";
+    expect([...key.matchAll(/<span class="ring (\w+)"><\/span>([^<]+)</g)].map(([, behind, says]) => [behind, says])).toEqual(Object.entries(KEY));
   });
 
   it("say what they are and lead to a real alarm", () => {
@@ -65,8 +74,8 @@ describe("the circles on the first page", () => {
       const { well: name, date } = parseHash(alarmHash(a.well, a.date));
       const found = alarmOn(well(name!), date!)!;
       expect([found.check, found.change, found.behind]).toEqual([a.check, a.change, a.behind]);
-      expect(saysOf(a).endsWith((backed(a) ? KEY.full : KEY.hollow).toLowerCase())).toBe(true);
+      expect(saysOf(a).toLowerCase().endsWith(", " + KEY[a.behind].toLowerCase())).toBe(true);
     }
-    expect(saysOf(rows[0][0])).toBe("F-14, 3 February 2012: sudden fall in productivity, backed by other evidence");
+    expect(saysOf(rows[0][0])).toBe("F-14, 3 February 2012: sudden fall in productivity, explained by the crew's work");
   });
 });

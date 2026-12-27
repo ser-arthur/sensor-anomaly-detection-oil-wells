@@ -40,6 +40,9 @@ export interface Stretch extends Series {
 /** The two checks for a change in how a well behaves: a sudden one, and water that builds up slowly. */
 export type Check = "sudden" | "water";
 
+/** What points to a change besides the readings: the crew's work, a mark by both AI agents, or nothing. */
+export type Behind = "job" | "marked" | "nothing";
+
 /** One alarm of a check, with what is known behind it. Its days are days of the well's record. */
 export interface Alarm {
   check: Check;
@@ -56,8 +59,7 @@ export interface Alarm {
   change: number;
   /** Whether the days that followed showed the same. */
   confirmed: boolean;
-  /** What points to a change besides the readings: the crew's work, a mark by both AI agents, or nothing. */
-  behind: "job" | "marked" | "nothing";
+  behind: Behind;
   /** What else was going on: the well was just back from a shut-in, or its choke was moved. */
   beside: "restart" | "choke_move" | "";
   /** The name of the crew's job, where one is behind it. */
@@ -66,8 +68,8 @@ export interface Alarm {
   measured: [[number, number], [number, number]];
   before: Record<string, number | null>;
   after: Record<string, number | null>;
-  /** Whether a working downhole gauge backs the volumes. */
-  gauge: boolean;
+  /** How much heavier the fluid in the well had become, in bar, at a rise in water. Nothing where no working gauge could tell. */
+  heavier: number | null;
 }
 
 /** A piece of the crew's work on a well, in their own words. */
@@ -101,6 +103,8 @@ export interface Well extends Watched {
   order: string[];
   /** The days on which each check could tell whether the well had changed. */
   judged: Record<Check, [number, number][]>;
+  /** Where the reservoir pressure behind the productivity comes from: the first and last day that rest on one reading, the pressure, and the day it was read. */
+  reservoir: [from: number, to: number, bar: number, read: number][];
 }
 
 /** An alarm as the field file lists it. */

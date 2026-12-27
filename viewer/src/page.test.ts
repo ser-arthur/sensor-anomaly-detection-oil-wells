@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import page from "../index.html?raw";
 import { heightOf } from "./drops";
-import { alarmOn } from "./alarms";
+import { alarmOn, SIGNS } from "./alarms";
 import { exampleHeight } from "./examples";
+import { SIGN } from "./findings";
 import { alarmHash, exploreHash, parseHash, REPO, trustAt } from "./model";
 import { mapHeight } from "./overview";
+import { ICON } from "./readings";
+import { GROUPS } from "./rulebook";
 import css from "./style.css?raw";
 import { dayIn, field, well } from "./testdata";
 
 const code = import.meta.glob<string>(["./*.ts", "!./*.test.ts"], { eager: true, query: "?raw", import: "default" });
 const source = Object.values(code).join("\n");
 const all = (text: string, found: RegExp) => [...text.matchAll(found)].map((m) => m[1]);
-/** The rules of the style sheet for a kind of screen. */
+/** The rules of the style sheet for a wide screen, which come before all but a few of those for other ones. */
+const wide = css.slice(0, css.indexOf("/* ---------- smaller screens"));
+/** The rules for another kind of screen. */
 const media = (query: string) => {
   const at = css.indexOf(`@media ${query} {`);
   if (at < 0) throw new Error(`style.css has nothing for ${query}`);
@@ -45,12 +50,24 @@ describe("the page's menu", () => {
 });
 
 describe("the page's icons", () => {
+  const drawn = all(page, /<symbol id="i-([\w-]+)"/g);
+  const [readings, causes, groups, tests] = [Object.values(ICON), Object.values(SIGN), GROUPS.map((g) => g.icon), all(code["./evidence.ts"], /\bicon: "([\w-]+)"/g)];
+  const verdicts = Object.values(SIGNS);
+
   it("are each drawn once, and each used", () => {
-    const drawn = all(page, /<symbol id="i-([\w-]+)"/g);
-    const used = [...all(page, /href="#i-([\w-]+)"/g), ...all(source, /icon\("([\w-]+)"\)/g)];
-    expect(drawn).toHaveLength(9);
+    expect(drawn).toHaveLength(53);
     expect(new Set(drawn).size).toBe(drawn.length);
-    expect([...new Set(used)].sort()).toEqual([...drawn].sort());
+    // A call can choose between two icons, so every word in it that names one counts.
+    const called = [...source.matchAll(/\bicon\((.*)/g)].flatMap(([, rest]) => all(rest, /"([\w-]+)"/g)).filter((name) => drawn.includes(name));
+    const used = new Set([...all(page, /href="#i-([\w-]+)"/g), ...called, ...readings, ...causes, ...groups, ...tests, ...verdicts]);
+    expect([...drawn].filter((name) => !used.has(name))).toEqual([]);
+  });
+
+  it("stand for every reading, every kind of finding, every group of rules and every test", () => {
+    expect([readings.length, causes.length, groups.length, tests.length, verdicts.length]).toEqual([17, 15, 6, 5, 3]);
+    expect(Object.keys(ICON).sort()).toEqual(Object.keys(field.channels).sort());
+    const named = [...readings, ...causes, ...groups, ...tests, ...verdicts, ...all(page, /href="#i-([\w-]+)"/g), ...all(source, /\bicon\("([\w-]+)"/g)];
+    expect(named.filter((name) => !drawn.includes(name))).toEqual([]);
   });
 });
 
@@ -58,7 +75,7 @@ describe("the buttons for how much of a record to show", () => {
   it("show as many days as they say", () => {
     const buttons = [...page.matchAll(/data-r="(\w+)">([^<]+)</g)].map(([, days, says]) => [says, days]);
     const days = (n: number, unit: number) => String(Math.floor(n * unit));
-    expect(buttons).toEqual([["Whole record", "all"], ["2 years", days(2, 365)], ["6 months", days(6, 365 / 12)]]);
+    expect(buttons).toEqual([["All years", "all"], ["2 years", days(2, 365)], ["6 months", days(6, 365 / 12)], ["1 month", days(1, 365 / 12)]]);
   });
 });
 
@@ -105,7 +122,7 @@ describe("the links on the first page", () => {
 describe("the room kept for the drawings before they are drawn", () => {
   it("is the height that each is drawn at", () => {
     const room = (rules: string, name: string) => Number(rules.match(new RegExp(`\\n *\\.${name} \\{[^}]*min-height: (\\d+)px`))?.[1]);
-    const [wide, tablet, phone] = [css.slice(0, css.indexOf("@media")), media("(max-width: 1100px)"), media("(max-width: 760px)")];
+    const [tablet, phone] = [media("(max-width: 1100px)"), media("(max-width: 760px)")];
     expect([wide, phone].map((rules) => room(rules, "drop-chart"))).toEqual([heightOf(false), heightOf(true)]);
     expect([wide, phone].map((rules) => room(rules, "example-chart"))).toEqual([exampleHeight(false), exampleHeight(true)]);
     const wells = field.wells.length;
@@ -127,23 +144,70 @@ describe("the page's type", () => {
   });
 });
 
-describe("a phone", () => {
-  it("has a handle on the sheet that works from the keyboard", () => {
-    expect(page.match(/<(\w+)[^>]*id="sheet-handle"/)?.[1]).toBe("button");
+describe("the Wells page on a wide screen", () => {
+  it("gives the width of a pane that is folded away to the charts, at every size of the window", () => {
+    // Later rules make the panes narrower on a smaller screen, and would win over a folded one that has no more to name it.
+    const widths = [...css.matchAll(/(?<=[{}]\s*)([^{}@]+?) \{([^{}]*--(?:left|right): \d+px[^{}]*)\}/g)].map(([, rule, sets]) => [rule.trim().replace(/^\/\*[\s\S]*\*\/\s*/, ""), ...all(sets, /--(?:left|right): (\d+)px/g).map(Number)] as const);
+    const [open, away] = [widths.filter(([rule]) => rule === ".desk"), widths.filter(([rule]) => /^\.desk\.no-(readings|side)$/.test(rule))];
+    expect([open.length, away.length, widths.length]).toEqual([3, 4, 7]);
+    expect(open.map(([, ...both]) => both)).toEqual([[324, 384], [304, 348], [252, 328]]);
+    expect(away.filter(([, width]) => Number(width) > 54)).toEqual([]);
   });
 
-  it("gives the buttons in the sheet and the theme switch 44 pixels, and reaches as far around the words of a link", () => {
-    expect(media("(max-width: 1100px)")).toContain(".sheet .steps button { min-height: 44px; }");
-    expect(media("(max-width: 1100px)")).toContain(".sheet .tool { width: 44px; height: 44px;");
-    expect(media("(max-width: 1100px)")).toMatch(/\.under::before[^{]*\{ content: ""; position: absolute; inset: -11px 0; \}/);
-    expect(media("(max-width: 760px)")).toContain(".theme-switch { width: 44px; height: 44px;");
+  it("has a place for everything that the app fills in", () => {
+    const ids = new Set(all(page, / id="([\w-]+)"/g));
+    const asked = new Set([...all(source, /\$(?:<\w+>)?\("([\w-]+)"\)/g), "about", "proof", "crumb"]);
+    expect(asked.size).toBeGreaterThan(25);
+    expect([...asked].filter((id) => !ids.has(id))).toEqual([]);
+  });
+});
+
+describe("a narrow screen", () => {
+  const [tablet, phone] = [media("(max-width: 1100px)"), media("(max-width: 760px)")];
+
+  it("starts at the same width in the code and in the style sheet", () => {
+    expect(all(code["./dom.ts"], /matchMedia\("\(max-width: (\d+)px\)"\)/g)).toEqual(["1100"]);
+    expect(all(code["./dom.ts"], /innerWidth <= (\d+)/g)).toEqual(["760"]);
+    expect(css).toContain("@media (min-width: 1101px)");
+    expect(css).toContain("@media screen and (min-width: 1101px)");
+  });
+
+  it("has one part of a well's page on it at a time: a list, or the page of an entry", () => {
+    expect(page).toMatch(/<button type="button" data-tab="found">Findings<\/button>\s*<button type="button" data-tab="readings">Readings<\/button>/);
+    expect(tablet).toContain('[data-screen="found"] :is(.readings, .charts), [data-screen="readings"] :is(.side, .charts), [data-screen="entry"] :is(.well-bar, .lists, .readings, .side) { display: none; }');
+    expect(tablet).toContain('[data-screen="entry"] .crumb { display: flex; }');
+    // The parts that only a narrow screen has are out of sight on a wide one.
+    expect(wide).toContain(".lists, .crumb, .about, .proof, .charts .value, .readout, .printed { display: none; }");
+  });
+
+  it("gives a finger about 44 pixels on every button and link", () => {
+    expect(tablet).toMatch(/\.crumb \.back \{ min-width: 0; height: 44px;/);
+    expect(tablet).toContain(".steps button { width: 44px; height: 44px; }");
+    // Where the sign itself is smaller, the space around it belongs to it.
+    const around = [[".under::before", 22, 11], [".pill::before", 34, 6], [".seg button::before", 36, 4], [".info::before", 28, 8]] as const;
+    for (const [rule, height, more] of around) {
+      const inset = Number(tablet.match(new RegExp(`${rule.replace(/[.:]/g, "\\$&")} \\{ content: ""; position: absolute; inset: -(\\d+)px`))?.[1]);
+      expect(inset, rule).toBe(more);
+      expect(height + 2 * inset, rule).toBeGreaterThanOrEqual(44);
+    }
+    expect(phone).toContain(".theme-switch { width: 44px; height: 44px;");
+    expect(phone).toContain(".switch { min-height: 48px; }");
   });
 });
 
 describe("a printed page", () => {
-  it("leaves out the menu and the controls, and has the reading in full", () => {
-    const print = media("print");
-    expect(print).toMatch(/\.bar, \.picker, \.range, \.cta, \.tip, #over \{ display: none; \}/);
-    expect(print).toMatch(/\.side \{ position: static; max-height: none; \}/);
+  const print = media("print");
+
+  it("leaves out the menu and the controls", () => {
+    const hidden = print.match(/\n  (\.bar, [^{]*) \{ display: none; \}/)?.[1] ?? "";
+    for (const part of [".bar", ".info", ".cta", ".tip", ".hint", ".switch", ".printed :is(.pill, .steps)"]) expect(hidden.split(/, (?![^(]*\))/), part).toContain(part);
+  });
+
+  it("has a well as a sheet of its own, in the place of the lists and the charts on screen", () => {
+    expect(print).toContain("#view-explore > :not(h1, .printed)");
+    expect(print).toContain(".printed { display: block;");
+    expect(page).toContain('<div class="printed" id="printed"></div>');
+    // The canvases are laid out for the screen, and a printer gets the charts as one picture.
+    expect(code["./wells.ts"]).toContain("if (paper()) return sheet();");
   });
 });

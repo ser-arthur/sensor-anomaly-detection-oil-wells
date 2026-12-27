@@ -1,6 +1,6 @@
 // The Evidence page: four tests of the labels, each against answers that come from somewhere other than the rules, and the
 // tests of the alarms for changes in the wells.
-import { $, el, lines, link, square } from "./dom";
+import { $, el, icon, lines, link, square } from "./dom";
 import { exploreHash, formatDate, LABEL, REPO } from "./model";
 
 /** Each kind of planted fault, with the share of them that was caught. */
@@ -70,11 +70,26 @@ function crew(): HTMLElement {
   );
 }
 
-const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElement; text: string[]; more: [string, string] }[] = [
+interface Test {
+  id: string;
+  name: string;
+  /** The drawing beside its name. */
+  icon: string;
+  answer: string;
+  /** What its chart shows, written over it. */
+  title: string;
+  chart: () => HTMLElement;
+  text: string[];
+  more: [string, string];
+}
+
+const TESTS: Test[] = [
   {
     id: "planted",
     name: "Faults added on purpose",
+    icon: "planted",
     answer: "Five of seven kinds of fault were caught every time.",
+    title: "Share of the added faults that were caught",
     chart: () => bars(PLANTED),
     text: [
       "The faults were added to copies of the data, in stretches where every reading was usable. Fewer than 1 in 7,000 of the other readings in those stretches were flagged by mistake.",
@@ -85,19 +100,23 @@ const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElemen
   {
     id: "review",
     name: "Review by two AI agents",
-    answer: "The agents confirmed 82% and 67% of the flags, and found no fault in the readings labelled valid.",
+    icon: "agents",
+    answer: "In a sample of readings, the agents confirmed 82% and 67% of the flags, and found no fault among those labelled valid.",
+    title: "Results of the second round",
     chart: () => bars(AGENTS),
     text: [
-      "Each agent was briefed as a petroleum engineer and judged a sample of real readings on its own, without seeing the rules or their results. Flags that leave nothing to judge, such as years of zeros from a failed sensor, were left out.",
-      "A first round showed that some rules were mostly flagging good readings, so those rules were changed. The bars show the second round, on new readings. A rule that flags more readings counts for more in these scores.",
-      "The weakest rule is Held value, which flags a reading that stays the same for days. The agents doubted 41% and 32% of its flags, mostly temperatures at the bottom of the well that hold steady while it flows. Agent B also took more than half of the zero temperatures at the top of the well as normal for a well that isn't flowing. The engineer, whose review is below, checked some of these and sided with Agent A.",
+      "Each agent was briefed as a petroleum engineer and judged a sample of real readings on its own, without seeing the rules or their results.",
+      "A first round showed that some rules were mostly flagging good readings, so those rules were changed. The bars show the second round, on new readings.",
+      "The weakest rule is Held value, which flags a reading that stays the same for days. The agents doubted 41% and 32% of its flags, mostly temperatures at the bottom of the well that hold steady while it flows. Agent B also took more than half of the zero temperatures at the top of the well as normal for a well that isn't flowing.",
     ],
     more: ["The review, its method and its limits", "docs/how-it-works.md#blind-review"],
   },
   {
     id: "crew",
     name: "The crew's reports",
+    icon: "report",
     answer: "The reports agree with 96% of the labels they were compared with.",
+    title: "Three labels beside the crew's notes",
     chart: crew,
     text: [
       "The crew wrote a daily drilling report whenever a rig worked on one of these wells. The reports were read only after the second round of review. Some of the readings they describe were then used to improve the rules, so the score counts only the others.",
@@ -108,7 +127,9 @@ const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElemen
   {
     id: "engineer",
     name: "Review by an engineer",
-    answer: "The engineer confirmed 86% of the flags in a small random sample, and found no fault in the readings labelled valid.",
+    icon: "engineer",
+    answer: "In a small random sample, the engineer confirmed 86% of the flags, and found no fault among the readings labelled valid.",
+    title: "Results of the engineer's review",
     chart: () => bars(ENGINEER),
     text: [
       "The study's author, an offshore oil and gas engineer, judged readings drawn at random from the second round of review. The engineer saw the same evidence as the agents, and wasn't told which readings were flagged.",
@@ -119,12 +140,14 @@ const TESTS: { id: string; name: string; answer: string; chart: () => HTMLElemen
   {
     id: "changes",
     name: "Alarms for changes in the wells",
+    icon: "alarm",
     answer: "Most of the large changes added to the data on purpose raised an alarm, and so did about half of the small ones.",
+    title: "Share of the added changes that raised an alarm",
     chart: () => bars(ADDED),
     text: [
       "Changes of a known size were added to copies of the data. The bars show the share that raised an alarm.",
       "The alarms were also compared with the crew's reports, and with the changes that two AI agents marked in the same readings without seeing the alarms. The crew opened or sealed off part of a well in seven jobs that the check for sudden changes could judge, and it found five of them. The check for water found all three rises that both agents marked.",
-      "About two thirds of the alarms for sudden changes and half of those for water have no other evidence, and most of these sudden changes are probably false alarms. Both checks were designed and tested on the same wells, so their results on another field would probably be worse.",
+      "About two thirds of the alarms for sudden changes and half of those for water were raised by the check alone, and most of these sudden changes are probably false alarms. Both checks were designed and tested on the same wells, so their results on another field would probably be worse.",
     ],
     more: ["Every alarm and every test", "docs/how-it-works.md#10-detecting-changes-in-well-behaviour"],
   },
@@ -139,14 +162,14 @@ export function renderEvidence(section?: string): void {
       el(
         "header",
         "doc-h",
-        el("h1", null, "Testing the results"),
+        el("h1", null, "The evidence"),
         el("p", null, ...lines("The rules were written by studying this data, so the data alone can't show that they are right. Four tests compare their results with answers from other sources, and a fifth covers the alarms for changes in the wells.")),
       ),
     );
     for (const t of TESTS) {
-      const words = el("div", null, el("h2", null, t.name), el("p", "answer", t.answer), ...t.text.map((x) => el("p", "text", x)));
+      const words = el("div", null, el("h2", null, icon(t.icon), t.name), el("p", "answer", t.answer), ...t.text.map((x) => el("p", "text", x)));
       words.append(link(REPO + "/blob/main/" + t.more[1], t.more[0], "see under"));
-      const sec = el("section", "test", words, t.chart());
+      const sec = el("section", "test", words, el("div", "card", el("h3", "card-h", t.title), t.chart()));
       sec.id = "ev-" + t.id;
       main.append(sec);
     }

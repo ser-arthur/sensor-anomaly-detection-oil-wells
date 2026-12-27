@@ -27,7 +27,7 @@ MIN_LIQUID = 100.0
 DERIVED = {
     c.name: c
     for c in (
-        Channel("oil_rate", "Oil rate while on stream", "Sm³/d", CALCULATED),
+        Channel("oil_rate", "Oil rate", "Sm³/d", CALCULATED),
         Channel("water_cut", "Water cut", "%", CALCULATED),
         Channel("gor", "Gas-oil ratio", "Sm³/Sm³", CALCULATED),
     )
