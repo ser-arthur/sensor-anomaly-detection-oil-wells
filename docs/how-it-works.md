@@ -1,6 +1,6 @@
 # How it works
 
-This document explains the project step by step, in the same order as the README: the data, the two aims, why faults in the data come first, the rules, how each reading is labelled, how the rules were validated, and the events layer. Each rule's thresholds, counts and tests are in [rules.md](rules.md).
+This document explains the project step by step, in the same order as the README: the data, the two aims, why faults in the data come first, the rules, how each reading is labelled, how the rules were validated, the events layer, the search for changes in the wells, and what the labels add to a model. Each rule's thresholds, counts and tests are in [rules.md](rules.md).
 
 ## 1. The data
 
@@ -818,3 +818,58 @@ The line needs a longer past, so it couldn't judge F-1 C when its water arrived.
 - **Wells that are mostly water.** Above about 90% there is little room left to rise by 5 points, though the oil can still halve.
 - **After a job.** When a job cuts the water, the check can't see a new rise until about 180 flowing days have passed.
 - **Little to score against.** Three marked rises and 15 planting places are few, and no drilling report says when water arrived in a well.
+
+## 11. Training a model on the labels
+
+The first aim's result is a record in which every reading says whether it can be used. One reason to make it is to train a model on it, so `python -m surveillance.training` tests whether the labels make a difference to one.
+
+The same model is trained three times on each of the five producers, and only the days it learns from change:
+
+- **The raw file.** The production file as Equinor published it: every day with a value for each reading the model needs.
+- **A quick clean-up.** Of those, the full days of flow, less any day on which a pressure or temperature reads zero. This is what someone could do in a few lines, without the labels.
+- **The labels.** The full days of flow on which every one of those readings can be used.
+
+The model estimates one gauge from the other readings of the same day: the choke opening, the oil, gas and water, and the wellhead pressure. When the wellhead pressure is the one estimated, it reads the wellhead temperature in its place. It is the boosted decision trees of [section 10](#the-check-against-trained-models), with the same settings and the same training: the well's last 365 days, again every week, with none of the days it is judged on and none after them.
+
+All three are judged on the same days, the ones on which the labels say the readings can be used. The table shows how far the estimate usually was from the gauge, as the median over those days.
+
+| | Days judged | The raw file | A quick clean-up | The labels |
+|---|---|---|---|---|
+| Downhole pressure, bar | 4,939 | 2.06 | 1.62 | 1.29 |
+| Downhole temperature, °C | 4,825 | 0.20 | 0.11 | 0.07 |
+| Wellhead pressure, bar | 6,678 | 0.79 | 0.75 | 0.73 |
+| Wellhead temperature, °C | 6,678 | 1.02 | 0.97 | 0.97 |
+
+The labels make the estimates downhole closer, and those at the wellhead hardly at all. The faults are mostly downhole, so there is more to gain there. The two downhole gauges by well show the same:
+
+| Well | Pressure: raw file | Clean-up | Labels | Temperature: raw file | Clean-up | Labels |
+|---|---|---|---|---|---|---|
+| F-1 C | 5.23 | 3.82 | 3.71 | 0.13 | 0.08 | 0.07 |
+| F-11 | 2.31 | 1.03 | 1.05 | 0.15 | 0.06 | 0.06 |
+| F-12 | 2.61 | 2.65 | 2.29 | 0.12 | 0.12 | 0.06 |
+| F-14 | 1.71 | 1.64 | 1.13 | 0.38 | 0.22 | 0.08 |
+| F-15 D | 1.95 | 0.88 | 0.82 | 0.08 | 0.05 | 0.05 |
+
+Two things are at work:
+
+- **Days the well didn't flow in full.** The raw file includes days when the well was closed or flowed for a few hours, and its readings follow other rules on those days. Leaving them out takes the hours column alone, and on F-1 C, F-11 and F-15 D it gives nearly all of the gain.
+- **Faulty readings that look plausible.** On F-14 the quick clean-up keeps 2,381 days and the labels leave out 17 of them. On 12 of the 17 the gauge had worked for part of the day, so its average reads low without being zero. Those few days are enough to take the usual error in the pressure from 1.13 to 1.64 bar.
+
+### After a gauge fails
+
+F-12's downhole gauge failed on 12 October 2010 and reads zero from then on, while the well went on flowing. A model that is trained again every week meets those zeros.
+
+| F-12's downhole pressure, bar | In the first week | At the end of November 2010 | In June 2011 |
+|---|---|---|---|
+| The gauge | 0 | 0 | 0 |
+| Expected by the model trained on the raw file | 268 | 4 | -2 |
+| Expected by the model trained on the labels | 274 | 274 | 276 |
+
+The model trained on the raw file had learned to expect zero within six weeks. From then on the failed gauge looks normal to it, so it could no longer be used to spot the fault. The model trained on the labels keeps saying what the pressure should be until July 2011, when too few of its past 365 days have a working gauge to learn from. The quick clean-up does as well here, because it drops every zero.
+
+### Limits of the test
+
+- The labels choose the days the models are judged on, and the model trained on the labels could gain from that. Judged on the days the quick clean-up keeps, the numbers in the first table are the same to within 0.02.
+- The faults are few outside F-12, so the gain rests mostly on two wells.
+- The models were not tuned, and one kind of model was tried.
+- A closer estimate on ordinary days doesn't make a model better at finding changes in a well. Section 10 tests that, and there the simple check does better than the models.

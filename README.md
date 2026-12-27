@@ -4,7 +4,7 @@ This is an open-source study of sensor anomaly detection in oil wells, using the
 
 A model can only learn how a well normally behaves if it is trained on readings that can be trusted. Over a well's life, though, its record mixes three kinds of reading. Some show the well behaving normally, including planned shut-ins and restarts. Some are faulty, such as the zeros from a downhole gauge that had failed, or the values a stopped recording system carried forward from the day before. And some are correct readings that show an unexpected change in the well, such as water arriving from the reservoir sooner than forecast.
 
-The study first screens every reading and labels it with whether it can be trusted, and why. A record labelled this way can be used to train a machine-learning model on the trusted readings, and to test it on faults and changes that are already known.
+The study first screens every reading and labels it with whether it can be trusted, and why. A record labelled this way can be used to train a machine-learning model on the trusted readings, and to test it on faults and changes that are already known. To check that the labels help, the same model was trained on the raw file and on the trusted readings, and the second one's estimates of the readings downhole were closer.
 
 It then searches the trusted readings for changes in the wells themselves, such as a new layer of the reservoir being opened or water arriving, and tests what it finds against the crew's own reports.
 
@@ -136,6 +136,24 @@ The rules were written from our own reading of the data, so on their own they on
 
 His labels and notes are in `review/labels_engineer.csv`. [docs/how-it-works.md](docs/how-it-works.md#7-validating-the-rules) has each validation in full, the changes it led to, and its limits.
 
+### Training a model on the labels
+
+The labels are there so that a model can learn a well from the readings marked as usable. To see whether they make a difference, the same model was trained three times on each of the five producers, and only the days it learned from changed. The model is boosted decision trees, a common choice for tables like this one. It estimates one gauge from the other readings of the same day, and its estimate was compared with the gauge on days it had not seen.
+
+| What the model learned from | Downhole pressure | Downhole temperature |
+|---|---|---|
+| The raw file | 2.1 bar | 0.20 °C |
+| A quick clean-up: full days of flow, less any with a zero pressure or temperature | 1.6 bar | 0.11 °C |
+| The labels: full days of flow on which every reading can be used | 1.3 bar | 0.07 °C |
+
+Each number is how far the estimate usually was from the gauge: the median over more than 4,800 days, the same days for all three.
+
+- What the labels add to the quick clean-up comes mostly from F-14 and F-12, the wells with the most faults downhole. On F-14 the labels leave out 17 days that the clean-up keeps, out of 2,381. Most are days when the gauge worked for only part of the day. Without them, the usual error in the pressure falls from 1.6 to 1.1 bar.
+- At the wellhead, where few readings are faulty, the labels make little difference.
+- After F-12's downhole gauge failed in October 2010, the model trained on the raw file learned its zeros. By the end of November it expected a pressure close to zero, so the failed gauge looked normal to it. The model trained on the labels went on expecting about 275 bar.
+
+[docs/how-it-works.md](docs/how-it-works.md#11-training-a-model-on-the-labels) has the result for every well, and the limits of the test.
+
 ### The events layer
 
 An optional layer adds 12 well events taken from the drilling reports, such as a Christmas tree lifted off a well or a gauge cable cut. It is off by default so that the reports stay a test of the rules. With it on, they become an input to the readings they cover. These events cover 1,236 readings. Using the production file alone, the rules flag 1,215 of them. Before the reports were read, they flagged 848; the reports prompted the changes that closed most of the gap.
@@ -214,6 +232,7 @@ pytest
 | `python -m surveillance.records` | Reads the drilling reports and counts them by the day's context |
 | `python -m surveillance.events` | Builds the table with and without the events layer, and prints what changes |
 | `python -m surveillance.productivity` | Works out each producer's productivity index, the liquid it gives for each bar of pressure driving the flow, and writes it to `output/productivity.parquet` |
+| `python -m surveillance.training` | Trains the same model on the raw file, on a quick clean-up and on the labels, and compares their estimates, writing the scores to `output/`. It takes a minute or two |
 | `python -m surveillance.changes` | Checks each producer's productivity index for sudden changes, and writes every window it judged and every alarm to `output/` |
 | `python -m surveillance.planted_changes` | Plants changes of known size in quiet weeks of the data and counts how many the check finds, writing the results to `output/`. It takes about a minute |
 | `python -m surveillance.change_scoring` | Sets the alarms against the crew's jobs, ordinary shut-ins and choke moves, and the changes two AI agents marked by eye, writing the scores to `output/` |
