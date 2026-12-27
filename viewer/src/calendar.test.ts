@@ -72,7 +72,7 @@ describe("the marks on a day of the calendar", () => {
 
   it("are on the first day of a fault that goes on for months, and leave the days after it free for other faults", () => {
     expect(LASTING).toBe(100);
-    expect(wells.flatMap((w) => lasting(w, false)).map((x) => x.says)).toEqual(["F-12: Downhole gauge failed, 2010-10-12", "F-14: Before the well started, 2008-02-12"]);
+    expect(wells.flatMap((w) => lasting(w, false)).map((x) => x.says)).toEqual(["F-12: Downhole gauge failed, 2010-10-12", "F-14: Annulus pressure read zero, 2008-07-10", "F-14: Before the well started, 2008-02-12"]);
     expect(["2010-10-12", "2010-10-13", "2012-05-10"].map((iso) => on("F-12", iso)[0])).toEqual(["failed", null, null]);
     // A zero at the top of the well, two years after the gauge at its bottom had failed.
     const top = Array.from({ length: well("F-12").days }, (_, day) => day).filter((day) => day > dayIn(well("F-12"), "2010-10-12") && trustAt(field, well("F-12"), "whp", day, false) === "failed");

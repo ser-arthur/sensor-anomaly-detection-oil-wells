@@ -226,7 +226,7 @@ def test_the_levels_of_a_rise_in_water(slow, flowing, table):
 
 
 def test_the_days_each_check_could_judge(judged, windows, flowing):
-    assert {check: len(days) for check, days in judged.items()} == {SUDDEN: 4799, WATER: 6435}
+    assert {check: len(days) for check, days in judged.items()} == {SUDDEN: 4798, WATER: 6435}
     wells = {check: set(days["well"]) for check, days in judged.items()}
     assert wells[SUDDEN] == wells[WATER] == {"F-12", "F-14", "F-11", "F-15 D", "F-1 C"}
     last = {check: days[days["well"] == "F-12"]["date"].max() for check, days in judged.items()}

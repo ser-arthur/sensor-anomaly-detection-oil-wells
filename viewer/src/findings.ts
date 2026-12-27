@@ -70,6 +70,7 @@ export function verdict(well: Well, open: Open): string {
       return "Fault in the recording system";
     case "hours":
     case "negative":
+    case "split":
     case "jump":
       return "Probably a recording error";
     case "waiting":
@@ -86,11 +87,13 @@ export const SIGN: Record<Cause, string> = {
   dead: "dead",
   waiting: "absent",
   out: "out",
+  silent: "out",
   stuck: "stuck",
   cold: "cold",
   order: "order",
   hours: "hours",
   negative: "minus",
+  split: "minus",
   jump: "jump",
   shift: "shift",
   closing: "absent",

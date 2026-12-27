@@ -16,7 +16,7 @@ describe("the words on a reading", () => {
   });
 
   it("explain every finding, label and state of a well", () => {
-    expect(Object.keys(field.reasons)).toHaveLength(27);
+    expect(Object.keys(field.reasons)).toHaveLength(30);
     expect([...Object.keys(WHY), "dropout"].sort()).toEqual(Object.keys(field.reasons).sort());
     expect(Object.keys(MEANS).sort()).toEqual([...field.trust].sort());
     expect(Object.keys(DOING).sort()).toEqual([...field.contexts].sort());
@@ -55,7 +55,7 @@ describe("a zero that is no reading", () => {
 
   it("is explained for every gauge that writes one", () => {
     expect([...new Set(zeros.map((z) => z.channel))].sort()).toEqual(Object.keys(ZERO).sort());
-    expect(zeros).toHaveLength(931);
+    expect(zeros).toHaveLength(1830);
     for (const { w, channel, day } of zeros) {
       const closed = channel === "whp" && !flows(w, day);
       expect(sayings({ field, well: w, channel, day, events: false })[0], w.name + " " + isoOf(w.start, day)).toBe(closed ? BOTH_ZERO : ZERO[channel]);
@@ -86,47 +86,13 @@ describe("the readings that no rule flags and that are probably wrong", () => {
   const says = (name: string, channel: string, iso: string) =>
     MISSED.find((m) => m.well === name && m.channels.includes(channel) && m.days.some(([from, to]) => iso >= from && iso <= to))!.says;
 
-  it("are the four days on which pressure and temperature at the bottom fell by the same share", () => {
-    /** How far a reading lies below the mean of the days beside it, in percent. */
-    const below = (w: Well, channel: string, day: number) => {
-      const [before, now, after] = [day - 1, day, day + 1].map((d) => valid(w, channel, d));
-      return before && now && after ? 100 * (1 - now / ((before + after) / 2)) : 0;
-    };
-    const dips = named((w, day) => {
-      const [p, t] = ["dhp", "dht"].map((c) => below(w, c, day));
-      return Math.min(p, t) > 2.5 && Math.abs(p - t) < 0.25;
-    });
-    expect(dips).toHaveLength(4);
-    expect(noted("dhp").sort()).toEqual(dips.sort());
-    expect(noted("dht").sort()).toEqual(dips.sort());
-  });
-
-  it("are the three days on which a well flowed with next to no pressure at its top, and the one on which a gauge came back", () => {
-    const low = named((w, day) => running(w, day) && (valid(w, "whp", day) ?? 100) < 5);
-    expect(low).toHaveLength(3);
-    expect(noted("whp").sort()).toEqual([...low, "F-12 2008-06-05"].sort());
-    for (const at of low) {
-      const w = well(at.slice(0, -11));
-      const day = dayIn(w, at.slice(-10));
-      expect([day - 1, day + 1].some((d) => reasonsAt(field, w, "whp", d, false).includes("dropout")), at).toBe(true);
-    }
+  it("are the pressure of a gauge that came back at the top of F-12, where it was well below the next day's", () => {
+    expect(named((w, day) => running(w, day) && (valid(w, "whp", day) ?? 100) < 5)).toEqual([]);
+    expect(noted("whp")).toEqual(["F-12 2008-06-05"]);
     const w = well("F-12");
     const read = ["2008-06-03", "2008-06-04", "2008-06-05", "2008-06-06"].map((iso) => valueAt(w, "whp", dayIn(w, iso))!);
     expect(read.map(Math.round)).toEqual([0, 1, 67, 80]);
     expect(says("F-12", "whp", "2008-06-05")).toContain("on the two days before, and this value is well below the next day's 80 bar");
-  });
-
-  it("are the oil of two wells on the day that their water was below zero", () => {
-    expect(noted("oil")).toEqual(["F-12 2012-08-13", "F-14 2012-08-13"]);
-    for (const at of noted("oil")) {
-      const w = well(at.slice(0, 4));
-      const day = dayIn(w, at.slice(5));
-      const [oil, water, hours] = ["oil", "water", "hours"].map((c) => valueAt(w, c, day)!);
-      expect(says(w.name, "oil", at.slice(5))).toContain(`The file has ${Math.round(oil)} Sm³ of oil and −${Math.round(-water)} Sm³ of water for the half hour or so that the well ran.`);
-      expect([hours > 0.5 && hours < 0.7, trustAt(field, w, "water", day, false), trustAt(field, w, "oil", day, false)], at).toEqual([true, "suspect", "valid"]);
-      // Over a whole day, that much oil would be several times what the well gave the day before.
-      expect(valueAt(w, "oil_rate", day)! / valueAt(w, "oil", day - 1)!, at).toBeGreaterThan(7);
-    }
   });
 
   it("are the water of F-12 on the day before it was flagged", () => {
@@ -139,22 +105,8 @@ describe("the readings that no rule flags and that are probably wrong", () => {
   });
 
   it("are all on days that the app can say it on", () => {
-    expect(MISSED).toHaveLength(10);
+    expect(MISSED).toHaveLength(2);
     for (const { well: name, channels, days: on } of MISSED) for (const channel of channels) for (const [from] of on) expect(trustAt(field, well(name), channel, dayIn(well(name), from), false), `${name} ${channel} ${from}`).toBe("valid");
-  });
-
-  it("are the four years of zeros on the annulus of F-14", () => {
-    const w = well("F-14");
-    const zero = (iso: string) => valueAt(w, "annulus", dayIn(w, iso));
-    const dated = noted("annulus").map((at) => dayIn(w, at.slice(-10)));
-    const read = dated.map((day) => valueAt(w, "annulus", day)).filter((v) => v != null);
-    expect(read).toHaveLength(899);
-    expect(new Set(read)).toEqual(new Set([0]));
-    expect(new Set(dated.filter((day) => valueAt(w, "annulus", day) != null).map((day) => trustAt(field, w, "annulus", day, false)))).toEqual(new Set(["valid"]));
-    expect([zero("2012-07-21"), zero("2012-07-22")]).toEqual([0, 9.21]);
-    // On no other well does a valid pressure of zero last for a month of flow.
-    const zeros = wells.map((x) => days(x).filter((day) => running(x, day) && valid(x, "annulus", day) === 0).length);
-    expect(wells.filter((_, i) => zeros[i] > 30).map((x) => x.name)).toEqual(["F-14"]);
   });
 });
 
@@ -217,7 +169,7 @@ describe("what is said of the pressures and temperatures of a well", () => {
         return a == null || b == null ? [] : [Math.abs(b - a)];
       }),
     );
-    expect(steps).toHaveLength(4728);
+    expect(steps).toHaveLength(4726);
     expect(median(steps)).toBeCloseTo(0.01);
     expect(steps.filter((step) => step < 0.5).length / steps.length).toBeGreaterThan(0.98);
     expect(WHAT.dht).toContain("It hardly changes from one day to the next while the well flows.");

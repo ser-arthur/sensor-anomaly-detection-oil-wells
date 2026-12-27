@@ -64,12 +64,9 @@ export function doubts({ field, well, channel, day, events }: Picked): string[] 
   for (const input of INPUTS[channel] ?? []) {
     if (missed(well, input, day).length) says.push(`This is calculated from the ${field.channels[input].label.toLowerCase()}, which is probably wrong on this day.`);
   }
-  const rate = channel === "oil_rate";
-  const is = rate || ["volume", "time"].includes(field.channels[channel].kind) ? against(field, well, day) : null;
+  const is = ["volume", "time"].includes(field.channels[channel].kind) ? against(field, well, day) : null;
   if (is === "ran" || is === "full") {
-    const both = `The file says that the well ran for ${formatNumber(valueAt(well, "hours", day)!, 1)} hours that day, yet it has about the volume of a full day.`;
-    const which = is === "full" ? "One of the two may be wrong." : "The choke stayed as open as on a full day, so the well probably ran all day and the hours are wrong.";
-    says.push([both, which, rate && "The oil rate is worked out from the hours, so it is too high."].filter(Boolean).join(" "));
+    says.push(`The file says that the well ran for ${formatNumber(valueAt(well, "hours", day)!, 1)} hours that day, yet it has about the volume of a full day. One of the two may be wrong.`);
   }
   return says;
 }

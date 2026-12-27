@@ -40,7 +40,10 @@ def drawn(table, sample):
         ("whp", "held_value,field_hold", "R11 field-wide hold"),
         ("dhp", "held_value,commissioning", "R3 held value"),
         ("choke", "choke_range", "R7 physical order"),
+        ("whp", "choke_pressure_order", "R7 physical order"),
         ("hours", "volume_without_hours", "R9 volumes and hours"),
+        ("hours", "volume_beyond_hours", "R9 volumes and hours"),
+        ("oil", "wrong_split", "R9 volumes and hours"),
         ("water", "volume_against_instruments", "R10 volume against instruments"),
     ],
 )
@@ -48,11 +51,20 @@ def test_each_reading_falls_in_one_group(channel, reasons, group):
     assert review.group_of(channel, reasons) == group
 
 
-def test_r7_never_flags_a_reading_on_its_own(table):
-    ordered = table[table["reasons"].str.contains("pressure_order|temperature_order")]
+def test_r7_flags_no_downhole_reading_on_its_own(table):
+    ordered = table[table["channel"].isin(review.DOWNHOLE) & table["reasons"].str.contains("e_order")]
     assert len(ordered) == 21
     groups = {review.group_of(c, r) for c, r in zip(ordered["channel"], ordered["reasons"])}
     assert groups == {"R4 part-day outage", "R6 cold reading"}
+
+
+def test_r7_flags_three_wellhead_pressures_on_its_own(table):
+    ordered = table[table["reasons"].str.contains("choke_pressure_order")]
+    assert ordered["reasons"].value_counts().to_dict() == {
+        "choke_pressure_order": 3,
+        "dropout,choke_pressure_order": 2,
+    }
+    assert (ordered["channel"] == "whp").all()
 
 
 def test_the_draw_fills_each_group_it_can(drawn):
@@ -64,11 +76,12 @@ def test_the_draw_fills_each_group_it_can(drawn):
         "R4 part-day outage": 15,
         "R9 volumes and hours": 12,
         "R11 field-wide hold": 8,
+        "R7 physical order": 5,
         "R6 cold reading": 2,
         "R1 isolated burst": 1,
     }
     assert drawn["group"].value_counts().to_dict() == expected
-    assert len(drawn) == 178
+    assert len(drawn) == 183
 
 
 def test_the_draw_is_repeatable(table, sample, drawn):

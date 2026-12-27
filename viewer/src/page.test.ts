@@ -64,7 +64,7 @@ describe("the page's icons", () => {
   });
 
   it("stand for every reading, every kind of finding, every group of rules and every test", () => {
-    expect([readings.length, causes.length, groups.length, tests.length, verdicts.length]).toEqual([17, 15, 6, 5, 3]);
+    expect([readings.length, causes.length, groups.length, tests.length, verdicts.length]).toEqual([17, 17, 6, 5, 3]);
     expect(Object.keys(ICON).sort()).toEqual(Object.keys(field.channels).sort());
     const named = [...readings, ...causes, ...groups, ...tests, ...verdicts, ...all(page, /href="#i-([\w-]+)"/g), ...all(source, /\bicon\("([\w-]+)"/g)];
     expect(named.filter((name) => !drawn.includes(name))).toEqual([]);

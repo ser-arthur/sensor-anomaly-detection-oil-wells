@@ -17,12 +17,12 @@ const placeOf = (channel: string): Place =>
   channel === "dp_tubing" ? "bottom" : PLACES.find((p) => p.channels.includes(channel))?.key ?? "volumes";
 
 export type Cause =
-  | "hold" | "dead" | "waiting" | "out" | "stuck" | "cold" | "order" | "hours" | "negative" | "jump" | "shift" | "closing" | "pumped" | "shut" | "job";
+  | "hold" | "dead" | "waiting" | "out" | "silent" | "stuck" | "cold" | "order" | "hours" | "negative" | "split" | "jump" | "shift" | "closing" | "pumped" | "shut" | "job";
 
 /** The causes that stand for a gauge before the well has started, or after it has closed for good. Nothing broke. */
 export const OUTSIDE: Cause[] = ["waiting", "closing"];
 /** What a gauge that has been taken off can look like: silent, stuck on its last value, or cold on its last day. */
-const TAKEN_OFF: Cause[] = ["dead", "out", "stuck", "cold", "order"];
+const TAKEN_OFF: Cause[] = ["dead", "out", "silent", "stuck", "cold", "order"];
 
 const CAUSE: Record<string, Cause> = {
   field_hold: "hold",
@@ -34,6 +34,7 @@ const CAUSE: Record<string, Cause> = {
   isolated_burst: "out",
   first_day_back: "out",
   part_day_outage: "out",
+  choke_pressure_order: "out",
   flat_value: "stuck",
   held_value: "stuck",
   cold_reading: "cold",
@@ -43,15 +44,17 @@ const CAUSE: Record<string, Cause> = {
   hours_range: "order",
   volume_without_hours: "hours",
   hours_without_volume: "hours",
+  volume_beyond_hours: "hours",
   flow_not_booked: "hours",
   negative_volume: "negative",
+  wrong_split: "split",
   volume_against_instruments: "jump",
   level_shift: "shift",
   pumped_in: "pumped",
 };
 
 /** Which cause a reading counts under when it has several reasons, first to last. */
-const FIRST: Cause[] = ["hold", "dead", "out", "stuck", "cold", "order", "hours", "negative", "jump", "shift", "pumped"];
+const FIRST: Cause[] = ["hold", "dead", "out", "silent", "stuck", "cold", "order", "hours", "split", "negative", "jump", "shift", "pumped"];
 
 /** The longest gap, in days, between two spells of one fault. Causes not listed here are one fault however far apart. */
 const GAP: Partial<Record<Cause, number>> = { out: 730, stuck: 730, waiting: 60 };
@@ -96,7 +99,9 @@ const ALL = PLACES.flatMap((p) => p.channels);
 const inOrder = (channels: Iterable<string>) => [...new Set(channels)].sort((a, b) => ALL.indexOf(a) - ALL.indexOf(b));
 const reached = (s: Spell) => inOrder([...s.days.values()].flatMap((c) => [...c]));
 
-function causeOf(codes: string[], started: boolean): Cause | null {
+function causeOf(channel: string, codes: string[], started: boolean): Cause | null {
+  // An annulus gauge is flagged for zeros only where it gives nothing else for months, a fault of its own.
+  if (channel === "annulus" && codes.includes("dropout")) return "silent";
   const found = codes.map((c) => CAUSE[c]).filter((c): c is Cause => !!c);
   if (!found.length) return null;
   const first = FIRST.find((c) => found.includes(c))!;
@@ -131,13 +136,15 @@ function gather(field: Field, well: Well, events: boolean): Spell[] {
     for (const channel of measured) {
       const codes = reasonsAt(field, well, channel, day, events);
       if (!FLAGGED.has(trustAt(field, well, channel, day, events)) && !codes.includes("pumped_in")) continue;
-      const cause = causeOf(codes, day >= start);
+      const cause = causeOf(channel, codes, day >= start);
       if (cause) today.push([channel, cause]);
     }
     // On a day the recording system held its values, a reading that had already been still for days is part of that.
     const held = today.some(([, cause]) => cause === "hold");
+    // Water below zero is one fault with the oil that it was split from.
+    const split = today.some(([, cause]) => cause === "split");
     for (const [channel, first] of today) {
-      let cause = held && first === "stuck" ? "hold" : first;
+      let cause = held && first === "stuck" ? "hold" : split && first === "negative" ? "split" : first;
       // A gauge that had already failed when the well closed is still the same fault.
       if (day >= closed && TAKEN_OFF.includes(cause) && !running(cause + "/" + placeOf(channel), channel, day)) cause = "closing";
       const place = ["hold", ...OUTSIDE].includes(cause) ? "all" : placeOf(channel);
@@ -198,8 +205,10 @@ export function episodes(field: Field, well: Well, events: boolean): Episode[] {
     const failed = group.some((s) => [...s.days].some(([d, c]) => [...c].some((ch) => trustAt(field, well, ch, d, events) === "failed")));
     const most = [...channels].sort((a, b) => counts.get(b)! - counts.get(a)!)[0];
     const wanted = cause === "cold" || cause === "pumped" ? "dht" : "dhp";
-    const channel = place === "bottom" && channels.includes(wanted) ? wanted : most;
     const longest = group.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a));
+    // The reading that most of the fault is on, unless the longest spell doesn't reach it.
+    const usual = place === "bottom" && channels.includes(wanted) ? wanted : most;
+    const channel = reached(longest).includes(usual) ? usual : reached(longest)[0];
     const open = { channel, day: [...longest.days.keys()].find((d) => longest.days.get(d)!.has(channel)) ?? longest.from };
     const reach = (s: Spell) => s.days.get(s.from)!;
     return {
@@ -439,6 +448,8 @@ export function tell(field: Field, w: Well, e: Episode): Told {
             : spans(w, e.spells);
   const one = e.channels.length === 1;
   const v = valueAt(w, e.open.channel, e.open.day);
+  /** Whether a gauge at the top was near zero, and not at it, on one of the days. */
+  const near = () => e.spells.some(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i).some((d) => reasonsAt(field, w, "whp", d, false).includes("choke_pressure_order")));
   const title = (): string => {
     switch (e.cause) {
       case "dead":
@@ -450,7 +461,9 @@ export function tell(field: Field, w: Well, e: Episode): Told {
       case "closing":
         return "After the well closed for good";
       case "out":
-        return e.place === "bottom" ? "Downhole gauge dropped out" : (one ? capital(names[0]) : "Wellhead gauges") + " read zero";
+        return e.place === "bottom" ? "Downhole gauge dropped out" : (one ? capital(names[0]) : "Wellhead gauges") + " read zero" + (near() ? " or close to it" : "");
+      case "silent":
+        return "Annulus pressure read zero";
       case "stuck":
         if (!one) return (e.place === "all" ? "Gauges" : e.place === "bottom" ? "Downhole gauge" : "Wellhead gauges") + " stuck on one value";
         return capital(names[0]) + " stuck" + (!spread && v != null ? " at " + formatNumber(v, 1) + " " + field.channels[e.open.channel].unit : "");
@@ -462,6 +475,8 @@ export function tell(field: Field, w: Well, e: Episode): Told {
         return "Hours and volumes that don't match";
       case "negative":
         return "Negative " + names[0] + " volume";
+      case "split":
+        return "Oil and water split wrongly";
       case "jump":
         return capital(names[0]) + " volume jumped with no other change";
       case "shift":

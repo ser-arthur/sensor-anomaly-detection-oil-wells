@@ -17,7 +17,7 @@ def test_every_label_and_reason_is_known(table):
     assert set(table["trust"]) <= set(trust.TRUST)
     codes = {c for r in table["reasons"] if r for c in r.split(",")}
     assert codes == set(REASONS) - {"choke_range", "hours_range", "level_shift"} - events.EVENT_REASONS
-    assert len(codes) == 19
+    assert len(codes) == 22
 
 
 def test_every_reading_with_a_value_and_a_reason_other_than_a_note_is_not_valid(table):
@@ -76,15 +76,15 @@ def test_r8_the_tubing_pressure_drop_is_valid_only_with_both_inputs_usable(table
         index=["well", "date"], columns="channel", values="trust", aggfunc="first"
     )
     valid = wide[wide["dp_tubing"] == trust.VALID]
-    assert len(valid) == 6520
+    assert len(valid) == 6513
     assert (valid["dhp"] == trust.VALID).all()
     assert (valid["whp"] == trust.VALID).all()
-    assert (wide["dp_tubing"] == trust.FROM_FAILED_INPUT).sum() == 2460
+    assert (wide["dp_tubing"] == trust.FROM_FAILED_INPUT).sum() == 2467
 
 
-def test_r8_oil_rate_on_days_with_hours_and_no_volume(table):
+def test_r8_oil_rate_from_flagged_hours_or_oil(table):
     out = table[(table["channel"] == "oil_rate") & (table["trust"] == trust.FROM_FAILED_INPUT)]
-    assert out["well"].value_counts().to_dict() == {"F-1 C": 3, "F-15 D": 2, "F-12": 1}
+    assert out["well"].value_counts().to_dict() == {"F-5": 8, "F-1 C": 3, "F-15 D": 3, "F-12": 2, "F-14": 1}
 
 
 def test_ratios_are_left_blank_under_100_sm3_of_liquid(table, days):

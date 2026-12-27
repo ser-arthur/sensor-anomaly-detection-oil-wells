@@ -16,7 +16,11 @@ zero pressure counts as no reading while the well is on stream, or when the
 wellhead temperature that day is missing or within ZERO_FLOOR of zero too, which
 shows the wellhead instruments weren't reporting. The drilling reports place
 such days before a well's tree was in service, after it was lifted, or before
-the well's data began.
+the well's data began. An annulus can sit at zero while a well is shut in and
+cold, so a zero annulus pressure counts as no reading only in a run of zeros that
+lasts through ZERO_RUN_DAYS days or more on stream: the annulus warms and cools
+with the flow, so its pressure can't stay at zero that long. Across the record,
+one run is that long, F-14's from July 2008 to July 2012.
 R3 held value: the same value, to HELD_DECIMALS places, on at least
 HELD_MIN_REPEATS consecutive days after the first. A working instrument's daily
 average always moves. The first day of the run is kept. The choke is a setting
@@ -31,7 +35,11 @@ R4 part-day outage: pressure and temperature both sit at the same fraction of
 the previous day's reading, or the next day's. That is the signature of a gauge
 that stopped or came back part-way through the day while the missing hours
 counted as zero. A well's own response never moves both by the same fraction:
-shutting in raises the pressure while the temperature falls. R4 also flags a
+shutting in raises the pressure while the temperature falls. A dip of a few per
+cent can be hidden when the well itself is drifting, so R4 also compares both
+readings with the level midway between the day before and the day after, and
+flags the day when both sit below MIDPOINT_MAX_RATIO of it, at fractions within
+MIDPOINT_RATIO_MATCH of each other. R4 also flags a
 gauge's first days back after reading zero, for as long as pressure and
 temperature both sit below RETURN_MAX_RATIO of the next day's: the gauge came
 on part-way through a day, and the temperature is still warming, so the two
@@ -63,6 +71,7 @@ HELD_MIN_REPEATS = 2
 HELD_CHANNELS = ["dhp", "dht", "whp", "wht", "annulus", "dp_choke"]
 HELD_FLOOR = 0.01
 ZERO_FLOOR = 0.01
+ZERO_RUN_DAYS = 30
 FLAT_CHANNELS = ["dhp", "whp", "annulus", "dp_choke"]
 FLAT_BAND = 0.05
 FLAT_DAYS = 14
@@ -73,6 +82,8 @@ PUMP_RISE = 10.0
 PUMP_DAYS = 2
 OUTAGE_MAX_RATIO = 0.97
 OUTAGE_RATIO_MATCH = 0.01
+MIDPOINT_MAX_RATIO = 0.98
+MIDPOINT_RATIO_MATCH = 0.005
 COLD_MARGIN = 5.0
 FLOWING_WINDOW = "30D"
 FLOWING_MIN_READINGS = 5
@@ -150,19 +161,27 @@ def part_day_outage(days: pd.DataFrame) -> pd.Series:
     def same_fraction(rows: pd.DataFrame) -> pd.Series:
         p, t = rows["dhp"], rows["dht"]
 
-        def against(other_p: pd.Series, other_t: pd.Series) -> pd.Series:
+        def against(other_p: pd.Series, other_t: pd.Series, highest: float, match: float) -> pd.Series:
             ratio_p, ratio_t = p / other_p, t / other_t
             return (
                 (p > 0)
                 & (t > 0)
                 & (other_p > 0)
                 & (other_t > 0)
-                & (ratio_p < OUTAGE_MAX_RATIO)
-                & (ratio_t < OUTAGE_MAX_RATIO)
-                & ((ratio_p - ratio_t).abs() < OUTAGE_RATIO_MATCH)
+                & (ratio_p < highest)
+                & (ratio_t < highest)
+                & ((ratio_p - ratio_t).abs() < match)
             )
 
-        return against(p.shift(1), t.shift(1)) | against(p.shift(-1), t.shift(-1))
+        def midway(v: pd.Series) -> pd.Series:
+            read = v.where(v > 0)
+            return (read.shift(1) + read.shift(-1)) / 2
+
+        return (
+            against(p.shift(1), t.shift(1), OUTAGE_MAX_RATIO, OUTAGE_RATIO_MATCH)
+            | against(p.shift(-1), t.shift(-1), OUTAGE_MAX_RATIO, OUTAGE_RATIO_MATCH)
+            | against(midway(p), midway(t), MIDPOINT_MAX_RATIO, MIDPOINT_RATIO_MATCH)
+        )
 
     return _per_well(days, same_fraction)
 
@@ -245,12 +264,29 @@ def pumped(days: pd.DataFrame) -> pd.Series:
     return _per_well(days, episode)
 
 
-def wellhead_dropout(days: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+def _zero_through_flow(days: pd.DataFrame, channel: str) -> pd.Series:
+    """Zeros in a run that lasts through ZERO_RUN_DAYS days or more on stream. A day with no value breaks no run."""
+    on_stream = days["context"].isin([FLOWING, FLOWING_PART])
+
+    def run(rows: pd.DataFrame) -> pd.Series:
+        read = rows[channel].dropna()
+        zero = read.abs() < ZERO_FLOOR
+        flowed = on_stream.loc[read.index].groupby((zero != zero.shift()).cumsum()).transform("sum")
+        return zero & (flowed >= ZERO_RUN_DAYS)
+
+    return _per_well(days, run)
+
+
+def wellhead_dropout(days: pd.DataFrame) -> dict[str, pd.Series]:
+    """The zeros at the top of the well that can't be readings, by channel."""
     on_stream = days["context"].isin([FLOWING, FLOWING_PART])
     wht_zero = days["wht"].abs() < ZERO_FLOOR
     wht_silent = wht_zero | days["wht"].isna()
-    whp_zero = (days["whp"] == 0) & (on_stream | wht_silent)
-    return whp_zero, wht_zero
+    return {
+        "whp": (days["whp"] == 0) & (on_stream | wht_silent),
+        "wht": wht_zero,
+        "annulus": _zero_through_flow(days, "annulus"),
+    }
 
 
 def masks(days: pd.DataFrame) -> dict[str, pd.Series]:
@@ -279,17 +315,13 @@ def masks(days: pd.DataFrame) -> dict[str, pd.Series]:
 
 def findings(days: pd.DataFrame) -> pd.DataFrame:
     found = masks(days)
-    whp_zero, wht_zero = wellhead_dropout(days)
     part_day = found["part_day_outage"] & ~found["first_day_back"]
     frames = [finding_rows(days, part_day, GAUGE, "part_day_outage")]
     frames += [
         finding_rows(days, found[reason], GAUGE, reason)
         for reason in ("failed_gauge", "dropout", "first_day_back", "commissioning", "cold_reading", "pumped_in")
     ]
-    frames += [
-        finding_rows(days, whp_zero, "whp", "dropout"),
-        finding_rows(days, wht_zero, "wht", "dropout"),
-    ]
+    frames += [finding_rows(days, zero, channel, "dropout") for channel, zero in wellhead_dropout(days).items()]
     frames += [finding_rows(days, found[f"held_{c}"], c, "held_value") for c in HELD_CHANNELS]
     frames += [finding_rows(days, flat(days, c), c, "flat_value") for c in FLAT_CHANNELS]
     frames += [finding_rows(days, isolated_burst(days, c), c, "isolated_burst") for c in HELD_CHANNELS]

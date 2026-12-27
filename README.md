@@ -37,14 +37,14 @@ To find faults in the data, thirteen rules were developed, each looking for one 
 | Rule | What it finds |
 |---|---|
 | R1 Failed gauge | A downhole gauge reading zero from one day to the end of the record, or a few days of readings standing alone |
-| R2 Dropout | A zero that can't be a reading |
+| R2 Dropout | A zero that can't be a reading, such as an annulus pressure at zero through a month of flow |
 | R3 Held value | A reading that repeats exactly for days, or a pressure that stays flat for two weeks |
 | R4 Part-day outage | A gauge that worked for only part of the day |
 | R5 Commissioning | Readings from before the well first produced: a note, and the reading stays valid |
 | R6 Cold reading | A downhole gauge much colder than usual. Cold fluid pumped into a shut-in well gets a note |
-| R7 Physical order | Something that can't happen, such as downhole pressure below wellhead pressure |
+| R7 Physical order | Something that can't happen, such as downhole pressure below wellhead pressure, or a flowing well with almost no pressure at the wellhead |
 | R8 From a failed input | A calculated value whose input failed, is suspect or is missing |
-| R9 Volumes and hours | A volume with zero hours on stream, hours with no volume, or a negative volume |
+| R9 Volumes and hours | A volume with zero hours on stream, hours with no volume, half a day of hours against a full day's volume, or a negative volume |
 | R10 Volume against instruments | A volume that jumps while the choke and wellhead readings hold steady |
 | R11 Field-wide hold | Three or more wells repeating every reading from the day before: the recording system stopped |
 | R12 Allocated gas | Gas booked with one ratio shared across wells |
@@ -108,9 +108,9 @@ The rules were written from our own reading of the data, so on their own they on
 **1. Planted faults.** We copied the data and edited the copy, adding faults on purpose in stretches where every reading was usable. Each kind of fault matches a rule, such as a gauge repeating one reading for days, or reading zero for a day. Six kinds were planted about 95 times each. The seventh, a day when every well repeats the day before's readings because the recording system stopped, was planted 9 times. The rules were then run on the edited copy.
 
 - Every planted fault of five kinds was caught.
-- R13 caught 70 of 96 gauges coming back from an outage several bar off. Most of those it missed came with a change in choke or rate, where a real change looks the same.
-- R10 only acts on a day's water more than five times the usual. 44 of the 97 added volumes were that large, and it caught 37 of them.
-- About 40,000 readings the edits didn't touch were checked for each kind of fault. Across all seven kinds, the rules flagged 6 of them by mistake.
+- R13 caught 72 of 97 gauges coming back from an outage several bar off. Most of those it missed came with a change in choke or rate, where a real change looks the same.
+- R10 only acts on a day's water more than five times the usual. 42 of the 96 added volumes were that large, and it caught 37 of them.
+- About 39,000 readings the edits didn't touch were checked for each kind of fault. Across all seven kinds, the rules flagged 10 of them by mistake.
 
 **2. Blind review.** We chose the planted faults ourselves, so they only show that the rules catch what we expected. To test the rules on real readings, two AI agents, Agent A and Agent B, each briefed as a petroleum engineer, judged readings without seeing the rules. Each labelled 200 readings in a first round. The rules were then changed in answer, and each agent labelled 177 new readings in a second round. Only the rules whose flags need judgement were reviewed: R2 at the wellhead, R3, R4, R5, R6, R9, R10 and R11. The others find things that are certain, such as a downhole pressure of zero.
 

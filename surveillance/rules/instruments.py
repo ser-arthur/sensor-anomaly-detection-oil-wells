@@ -27,7 +27,7 @@ WHP_STEADY = 0.10
 WHT_STEADY = 3.0
 
 
-def _around(days: pd.DataFrame, column: str) -> pd.Series:
+def around(days: pd.DataFrame, column: str) -> pd.Series:
     """Each value's median over the WINDOW centred on its day, per well."""
     parts = []
     for _, rows in days.groupby("well", sort=False):
@@ -44,14 +44,14 @@ def findings(days: pd.DataFrame) -> pd.DataFrame:
         rows[f"{channel}_rate"] = rows[channel] * 24 / rows["hours"]
 
     steady = (
-        ((rows["choke"] - _around(rows, "choke")).abs() <= CHOKE_STEADY)
-        & ((rows["whp"] - _around(rows, "whp")).abs() <= WHP_STEADY * _around(rows, "whp"))
-        & ((rows["wht"] - _around(rows, "wht")).abs() <= WHT_STEADY)
+        ((rows["choke"] - around(rows, "choke")).abs() <= CHOKE_STEADY)
+        & ((rows["whp"] - around(rows, "whp")).abs() <= WHP_STEADY * around(rows, "whp"))
+        & ((rows["wht"] - around(rows, "wht")).abs() <= WHT_STEADY)
     )
     frames = []
     for channel, min_change in MIN_CHANGE.items():
         rate = rows[f"{channel}_rate"]
-        usual = _around(rows, f"{channel}_rate")
+        usual = around(rows, f"{channel}_rate")
         far = ((rate > RATIO * usual) | (rate < usual / RATIO)) & ((rate - usual).abs() > min_change)
         hit = (far & steady).reindex(days.index, fill_value=False)
         frames.append(finding_rows(days, hit, channel, "volume_against_instruments"))

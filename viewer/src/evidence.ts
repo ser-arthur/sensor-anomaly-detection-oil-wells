@@ -10,8 +10,8 @@ const PLANTED: [string, number][] = [
   ["Sensor works for part of a day", 100],
   ["Producing day recorded with no hours", 100],
   ["Every producing well repeats the day before", 100],
-  ["Sensor comes back 6 to 20 bar off", 73],
-  ["Water volume recorded too high", 38],
+  ["Sensor comes back 6 to 20 bar off", 74],
+  ["Water volume recorded too high", 39],
 ];
 
 /** The second round: the share of the flags each agent confirmed, with each rule counted by the readings it flags, and the share of the valid readings that both found sound. */
@@ -38,7 +38,7 @@ const ADDED: [string, number][] = [
   ["Productivity falls by half", 80],
   ["Productivity falls by 30%", 44],
   ["Productivity doubles", 73],
-  ["Productivity rises by half", 48],
+  ["Productivity rises by half", 47],
   ["Water rises by 20% of the liquid", 100],
   ["Water rises by 10% of the liquid", 80],
   ["Water rises by 5% of the liquid", 60],
@@ -92,7 +92,7 @@ const TESTS: Test[] = [
     title: "Share of the added faults that were caught",
     chart: () => bars(PLANTED),
     text: [
-      "The faults were added to copies of the data, in stretches where every reading was usable. Fewer than 1 in 7,000 of the other readings in those stretches were flagged by mistake.",
+      "The faults were added to copies of the data, in stretches where every reading was usable. Fewer than 1 in 4,000 of the other readings in those stretches were flagged by mistake.",
       "The other two kinds were harder to catch. A sensor that comes back reading too high or too low is left alone if the flow changes at the same time, because that can be a real change. A water volume recorded too high was missed on wells that already produced so much water that the extra didn't stand out.",
     ],
     more: ["How the faults were added", "docs/how-it-works.md#planted-faults"],

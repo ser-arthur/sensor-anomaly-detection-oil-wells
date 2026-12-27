@@ -106,8 +106,8 @@ def test_what_the_check_catches(results):
     assert (table["planted"] == 93).all()
     assert (table["readings"] == [10416] * 7 + [3906] * 2).all()
     well = table[table["kind"] == "well"].set_index("change_pct")
-    assert well["caught"].to_dict() == {-50: 74, -40: 57, -30: 41, -20: 24, 25: 26, 50: 45, 100: 68}
-    assert well["caught_pct"].to_dict() == {-50: 80, -40: 61, -30: 44, -20: 26, 25: 28, 50: 48, 100: 73}
+    assert well["caught"].to_dict() == {-50: 74, -40: 57, -30: 41, -20: 24, 25: 26, 50: 44, 100: 68}
+    assert well["caught_pct"].to_dict() == {-50: 80, -40: 61, -30: 44, -20: 26, 25: 28, 50: 47, 100: 73}
     assert (well["readings_flagged"] / well["readings"]).max() < 0.01
 
 

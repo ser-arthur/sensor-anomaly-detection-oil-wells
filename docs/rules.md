@@ -14,10 +14,10 @@ Each rule, what it checks, what it finds in the Volve file, the reason codes it 
 
 ### R2 Dropout
 
-- **Checks:** a zero that can't be a reading. A downhole reading of zero can't be real, and nor can a wellhead temperature within 0.01 of 0 °C. A zero wellhead pressure counts while the well is on stream, or when the wellhead temperature that day is zero, within 0.01 of zero, or blank, since then the wellhead instruments weren't reporting.
-- **Channels:** downhole pressure and temperature, wellhead pressure and temperature.
+- **Checks:** a zero that can't be a reading. A downhole reading of zero can't be real, and nor can a wellhead temperature within 0.01 of 0 °C. A zero wellhead pressure counts while the well is on stream, or when the wellhead temperature that day is zero, within 0.01 of zero, or blank, since then the wellhead instruments weren't reporting. An annulus can sit at zero while its well is shut in and cold, so a zero annulus pressure counts only in a run of zeros, within 0.01 bar, that lasts through 30 days or more on stream.
+- **Channels:** downhole pressure and temperature, wellhead pressure and temperature, annulus pressure.
 - **Trust and reason code:** failed, `dropout`.
-- **Finds:** downhole, 170 days: 22 in service (F-14 19, F-11 2, F-1 C 1) and 148 during commissioning. Wellhead temperature, 321: 302 at zero, and 19 under 0.01 °C, those 19 all on F-14 before it had a tree. Wellhead pressure, 270: 4 on days the well was on stream (F-11 2, F-12 1, F-14 1), and 266 of the 275 zero pressures on days off stream, where the wellhead temperature was silent too. The drilling reports show no live reading on 258 of those 266: no tree yet, the tree lifted, or the file's wellhead readings not yet begun while the crew read 28 to 80 bar at the wellhead. The other 9 zero pressures off stream have a working wellhead temperature, and R2 leaves them valid.
+- **Finds:** downhole, 170 days: 22 in service (F-14 19, F-11 2, F-1 C 1) and 148 during commissioning. Wellhead temperature, 321: 302 at zero, and 19 under 0.01 °C, those 19 all on F-14 before it had a tree. Wellhead pressure, 270: 4 on days the well was on stream (F-11 2, F-12 1, F-14 1), and 266 of the 275 zero pressures on days off stream, where the wellhead temperature was silent too. The drilling reports show no live reading on 258 of those 266: no tree yet, the tree lifted, or the file's wellhead readings not yet begun while the crew read 28 to 80 bar at the wellhead. The other 9 zero pressures off stream have a working wellhead temperature, and R2 leaves them valid. Annulus pressure, 899: every recorded day on F-14 from 10 July 2008 to 21 July 2012, 851 of them on stream. No other run of zeros on an annulus covers more than 2 days on stream.
 - **Tests:** `tests/test_gauge.py`, `test_r2_*`.
 
 ### R3 Held value
@@ -30,10 +30,10 @@ Each rule, what it checks, what it finds in the Volve file, the reason codes it 
 
 ### R4 Part-day outage
 
-- **Checks:** downhole pressure and temperature both at the same fraction of the day before's or the day after's values. Also a gauge's first days back after reading zero, while both readings sit below 90% of the next day's: it came on part-way through a day, and the temperature is still warming.
+- **Checks:** downhole pressure and temperature both at the same fraction of the day before's or the day after's values: under 97%, and within 1 percentage point of each other. Also both at the same fraction of the level midway between those two days, under 98% and within half a point, which finds a small dip on a well whose pressure is drifting. Also a gauge's first days back after reading zero, while both readings sit below 90% of the next day's: it came on part-way through a day, and the temperature is still warming.
 - **Channels:** downhole pressure and temperature.
 - **Trust and reason codes:** suspect, `part_day_outage` and `first_day_back`.
-- **Finds:** 36 days. Same fraction, 29: F-14 22, F-12 3, F-11 2, F-1 C 2. First days back, 7, all F-14: 20 May, 29 and 30 June 2008, 7 and 16 April 2009, 23 February 2010 and 29 September 2013.
+- **Finds:** 40 days. Same fraction, 33: F-14 23, F-12 3, F-1 C 3, F-11 2 and F-15 D 2. Four of them are found only against the level midway: F-14 on 7 January 2013, F-15 D on 28 August 2014 and 29 August 2015, and F-1 C on 4 March 2015. First days back, 7, all F-14: 20 May, 29 and 30 June 2008, 7 and 16 April 2009, 23 February 2010 and 29 September 2013.
 - **Tests:** `tests/test_gauge.py`, `test_r4_*`.
 
 ### R5 Commissioning
@@ -54,26 +54,26 @@ Each rule, what it checks, what it finds in the Volve file, the reason codes it 
 
 ### R7 Physical order
 
-- **Checks:** flags a reading that breaks an order physics requires: downhole pressure below wellhead pressure, downhole temperature below wellhead temperature, a choke outside 0 to 100%, or more than 24 hours on stream (25 on the autumn clock change).
-- **Channels:** flagged on the downhole channel, the choke or the hours.
-- **Trust and reason codes:** suspect, `pressure_order`, `temperature_order`, `choke_range` and `hours_range`.
-- **Finds:** pressure, 2 days, both part-day outages. Temperature, 19 days: 15 R4 days, F-12 on 20 and 21 May 2008, and F-14 on 27 September 2013 and 27 June 2014. Every one of the 21 also carries R4 or R6, so R7 never flags a reading on its own in this file. No choke or hours out of range; a test with made-up rows checks both.
-- **Tests:** `tests/test_order.py`, and `test_r7_never_flags_a_reading_on_its_own` in `tests/test_review.py`.
+- **Checks:** flags a reading that breaks an order physics requires: downhole pressure below wellhead pressure, downhole temperature below wellhead temperature, a wellhead pressure below the pressure drop across the choke while the well flows, a choke outside 0 to 100%, or more than 24 hours on stream (25 on the autumn clock change).
+- **Channels:** flagged on the downhole channel, the wellhead pressure, the choke or the hours.
+- **Trust and reason codes:** suspect, `pressure_order`, `temperature_order`, `choke_pressure_order`, `choke_range` and `hours_range`.
+- **Finds:** pressure, 2 days, both part-day outages. Temperature, 19 days: 15 R4 days, F-12 on 20 and 21 May 2008, and F-14 on 27 September 2013 and 27 June 2014. Every one of the 21 also carries R4 or R6. Wellhead pressure below the choke pressure drop, 5 of the 8,019 days on stream with both readings: F-12 on 3 and 4 June 2008 and F-14 on 4 to 6 September 2009. R2 also flags the two that read exactly zero. The other three, at 0 to 1.03 bar, are flagged by R7 alone. No choke or hours out of range; a test with made-up rows checks both.
+- **Tests:** `tests/test_order.py`, and `test_r7_flags_no_downhole_reading_on_its_own` and `test_r7_flags_three_wellhead_pressures_on_its_own` in `tests/test_review.py`.
 
 ### R8 From a failed input
 
 - **Checks:** a calculated value whose input on the same day failed, is suspect or is missing.
 - **Channels:** tubing pressure drop, oil rate, water cut and gas-oil ratio.
 - **Trust and reason code:** from_failed_input, `from_failed_input`.
-- **Finds:** tubing pressure drop 2,460, including all 2,095 of F-12's after its gauge failed, which show the wellhead pressure. Oil rate 6. Water cut 3, the days R10 flags.
+- **Finds:** tubing pressure drop 2,467, including all 2,095 of F-12's after its gauge failed, which show the wellhead pressure. Oil rate 17. Water cut 3, the days R10 flags.
 - **Tests:** `tests/test_trust.py`, `test_r8_*`.
 
 ### R9 Volumes and hours
 
-- **Checks:** a volume on a day with zero hours on stream: under a tenth of the well's usual full day, the volume is flagged as a trace; larger, the hours are flagged, since the well flowed. Hours on stream with no volume: the volumes are flagged only when the wellhead warmed to at least half its usual flowing temperature, showing the well flowed. A negative volume flags itself.
+- **Checks:** a volume on a day with zero hours on stream: under a tenth of the well's usual full day, the volume is flagged as a trace; larger, the hours are flagged, since the well flowed. Hours on stream with no volume: the volumes are flagged only when the wellhead warmed to at least half its usual flowing temperature, showing the well flowed. Hours of 16 or less on a day with at least 90% of the usual full day's oil and water: the hours are flagged when the choke sits within 2 points of its usual setting, the wellhead pressure within 10% and the wellhead temperature no more than 3 °C lower, showing the well flowed on. Usual is the median of the full flowing days in the 15 days around. A negative volume flags itself. When it is a producer's water, and the oil was booked at more than five times the usual rate, the oil is flagged too, since the split between the two went wrong.
 - **Channels:** hours on stream and the volumes.
-- **Trust and reason codes:** suspect, `volume_without_hours`, `hours_without_volume` and `negative_volume`.
-- **Finds:** a volume with zero hours, 34 days. The hours are flagged on 2: F-11's 1,027 Sm³ of oil on 17 January 2015 and F-4's 6,264 Sm³ injected on 18 June 2011. A trace is flagged on 32: water injected on F-4 (17) and F-5 (13), and gas and water on F-12 and F-14 on 26 December 2011. Hours with no volume: the volumes are flagged on 6 of the 12 producer days; the injectors have no wellhead readings, so the check stays silent on their 4. Negative water, 4.
+- **Trust and reason codes:** suspect, `volume_without_hours`, `hours_without_volume`, `volume_beyond_hours`, `negative_volume` and `wrong_split`.
+- **Finds:** a volume with zero hours, 34 days. The hours are flagged on 2: F-11's 1,027 Sm³ of oil on 17 January 2015 and F-4's 6,264 Sm³ injected on 18 June 2011. A trace is flagged on 32: water injected on F-4 (17) and F-5 (13), and gas and water on F-12 and F-14 on 26 December 2011. Hours with no volume: the volumes are flagged on 6 of the 12 producer days; the injectors have no wellhead readings, so the check stays silent on their 4. Hours too short for the volume, 9 days, all booked at 12 hours: F-5 on 4 May and from 26 July to 1 August 2016, and F-15 D on 10 February 2014. Negative water, 4. Oil from a wrong split, 2: F-12 and F-14 on 13 August 2012, a day of 0.6 hours.
 - **Tests:** `tests/test_volumes.py`.
 
 ### R10 Volume against instruments
@@ -112,7 +112,7 @@ The optional events layer adds four more reason codes, E1 to E4, described in [T
 
 ### Agreement with the dashboard
 
-The downhole rules R1 to R5 find every one of the 2,469 gauge-state days of the [production dashboard](https://github.com/ser-arthur/volve-field-data-analysis) built earlier on the same data, at its commit [`5a64715`](https://github.com/ser-arthur/volve-field-data-analysis/commit/5a64715), and one more: F-14 on 7 April 2009, a gauge coming back part-way through a shut-in day (`test_the_downhole_gauge_rules_agree_with_the_dashboard` in `tests/test_gauge.py`). R5 still finds the same days as the dashboard; here it leaves them valid.
+The downhole rules R1 to R5 find every one of the 2,469 gauge-state days of the [production dashboard](https://github.com/ser-arthur/volve-field-data-analysis) built earlier on the same data, at its commit [`5a64715`](https://github.com/ser-arthur/volve-field-data-analysis/commit/5a64715), and five more: F-14 on 7 April 2009, a gauge coming back part-way through a shut-in day, and the four small dips that R4 finds against the level midway between two days (`test_the_downhole_gauge_rules_agree_with_the_dashboard` in `tests/test_gauge.py`). R5 still finds the same days as the dashboard; here it leaves them valid.
 
 ### Not fitted
 
@@ -124,29 +124,28 @@ R14 was a candidate for allocation updates: a step in water cut at the turn of a
 
 ## Planted faults
 
-`python -m surveillance.faults` plants faults of one kind at a time in clean stretches of a copy of the real data, runs all the rules on the copy, and counts what they catch. A clean stretch is 30 days or more of a producer flowing all day with every reading the rules look at usable: 1,490 days in 34 stretches. Plants sit at least 45 days apart on a well and 12 days from the ends of their stretch. Each kind runs three times, with up to 40 plants a run, from seed 2026.
+`python -m surveillance.faults` plants faults of one kind at a time in clean stretches of a copy of the real data, runs all the rules on the copy, and counts what they catch. A clean stretch is 30 days or more of a producer flowing all day with every reading the rules look at usable: 1,467 days in 34 stretches. Plants sit at least 45 days apart on a well and 12 days from the ends of their stretch. Each kind runs three times, with up to 40 plants a run, from seed 2026.
 
 A plant counts as caught when at least one reading it should get flagged ends up flagged. A clean reading checked is one in a clean stretch, on a channel the rules check, usable before the plants and untouched by them, counted over all three runs of the kind. A false flag is a clean reading checked that ends up flagged. The intervals are Wilson 95% intervals.
 
 | Fault planted | Rule meant to catch it | Caught | 95% interval | Caught by that rule | False flags | Clean readings checked |
 |---|---|---|---|---|---|---|
-| Gauge repeats one day's pressure and temperature for 3 to 6 days | R3 | 94 of 94 | 96.1 to 100% | 94 | 5 | 39,402 |
-| Gauge reads zero for a day | R2 | 93 of 93 | 96.0 to 100% | 93 | 0 | 40,044 |
-| Pressure and temperature both at 30 to 90% of the real value | R4 | 96 of 96 | 96.2 to 100% | 94 | 0 | 40,038 |
-| A one-day dropout, then the gauge reads 6 to 20 bar off for 10 days | R13 | 70 of 96 | 63.3 to 80.8% | 70 | 0 | 39,078 |
-| 1,000 to 8,000 Sm³ of water added to one day | R10 | 37 of 97 | 29.1 to 48.1% | 37 | 0 | 40,133 |
-| A producing day booked with zero hours | R9 | 97 of 97 | 96.2 to 100% | 97 | 0 | 40,133 |
-| Every producer repeats the day before's readings for 1 or 2 days | R11 | 9 of 9 | 70.1 to 100% | 9 | 1 | 40,050 |
+| Gauge repeats one day's pressure and temperature for 3 to 6 days | R3 | 95 of 95 | 96.1 to 100% | 95 | 8 | 38,769 |
+| Gauge reads zero for a day | R2 | 95 of 95 | 96.1 to 100% | 95 | 0 | 39,419 |
+| Pressure and temperature both at 30 to 90% of the real value | R4 | 99 of 99 | 96.3 to 100% | 99 | 0 | 39,411 |
+| A one-day dropout, then the gauge reads 6 to 20 bar off for 10 days | R13 | 72 of 97 | 64.7 to 81.9% | 72 | 0 | 38,445 |
+| 1,000 to 8,000 Sm³ of water added to one day | R10 | 37 of 96 | 29.4 to 48.5% | 37 | 0 | 39,513 |
+| A producing day booked with zero hours | R9 | 95 of 95 | 96.1 to 100% | 95 | 0 | 39,514 |
+| Every producer repeats the day before's readings for 1 or 2 days | R11 | 9 of 9 | 70.1 to 100% | 9 | 2 | 39,441 |
 
-The planted-fault test was run again after each later change to the rules, and gave identical results, plant for plant.
+The table is for the rules as they stand now.
 
 What the numbers mean:
 
-- The two part-day plants caught by another rule were caught by R6. Both fell on days F-11's rate changed, where R4's comparison with the days either side doesn't hold.
-- The six false flags on held values and field-wide holds are one effect. On each, the reading the plant copied was already within 0.001 of the day before it, so once the plant repeated it, R3 counted that reading as the start of the run. That is how R3 is defined. A real gauge that drifted by less than 0.001 and then stuck would be flagged the same way.
-- R13 misses 26 shifts, all where production changed: the choke moved more than 2 points between the two sides on 13, the oil rate moved more than 10% on 8, and on 5 one side had fewer than 3 steady days. With production changing, a step in downhole minus wellhead pressure can be real, so R13 leaves it alone.
-- R10 only acts on a rate more than five times the median of the days around it. On a clean stretch that median is close to the day's own water, so the line falls at about five times the water the well produced that day. Of the 44 spikes that took the day's water past it, R10 caught 37. The other 53 stayed under that line. By the water already flowing: under 500 Sm³ a day, 31 of 38 caught; 500 to 2,000, 6 of 11; over 2,000, none of 48.
-- The first full run found 7 false flags from R13 after a part-day plant on F-11 on 30 March 2015. The days before it included three days with the choke partly closed, and medians over the 7 days hid them. R13 now leaves out days whose choke or rate departs from their side's median. That removed the 7 false flags and cost 3 caught shifts, from 73 to 70.
+- The ten false flags on held values and field-wide holds are one effect. Each is a clean reading beside the planted run that already read the same as the run, to 0.001, so R3 counted it as part of it. That is how R3 is defined. A real gauge that drifted by less than 0.001 and then stuck would be flagged the same way.
+- R13 misses 25 shifts, all where production changed: the choke moved more than 2 points between the two sides on 11, the oil rate moved more than 10% on 10, and on 4 one side had fewer than 3 steady days. With production changing, a step in downhole minus wellhead pressure can be real, so R13 leaves it alone.
+- R10 only acts on a rate more than five times the median of the days around it. On a clean stretch that median is close to the day's own water, so the line falls at about five times the water the well produced that day. Of the 42 spikes that took the day's water past it, R10 caught 37. The other 54 stayed under that line. By the water already flowing: under 500 Sm³ a day, 32 of 36 caught; 500 to 2,000, 5 of 12; over 2,000, none of 48.
+- The first full run found 7 false flags from R13 after a part-day plant on F-11 on 30 March 2015. The days before it included three days with the choke partly closed, and medians over the 7 days hid them. R13 now leaves out days whose choke or rate departs from their side's median. That removed the 7 false flags and cost 3 caught shifts, from 73 to 70 of 96.
 
 ## Blind review
 

@@ -189,7 +189,7 @@ def test_the_health_map_counts_the_flagged_readings_of_each_day(site, table):
         "suspect": int((counted["trust"] == "suspect").sum()),
         "held": len(fitted),
     }
-    assert (shown["failed"], shown["suspect"]) == (5215, 741)
+    assert (shown["failed"], shown["suspect"]) == (6114, 763)
 
 
 def test_each_rule_is_counted_by_what_its_reasons_say(site, tables):
@@ -222,7 +222,7 @@ def test_the_data_files_are_written_and_read_back(tables, tmp_path):
         for name, channel in well["channels"].items():
             kind = name if name == viewer.INDEX else "readings"
             values[kind] += sum(v is not None for v in channel["v"])
-    assert values == {"readings": 149866, viewer.INDEX: 5179}
+    assert values == {"readings": 149866, viewer.INDEX: 5178}
 
 
 # ---- The alarms in the app ----
@@ -262,7 +262,7 @@ def test_the_index_in_the_app_is_the_one_the_check_follows(site, table):
             assert (field["trust"][int(t)], field["reason_sets"][r]) == (label, reason), (name, day)
         shown += len(expected)
         close[name] = len(low)
-    assert shown == 5179
+    assert shown == 5178
     assert close == {"F-12": 13, "F-14": 21, "F-11": 0, "F-15 D": 0, "F-1 C": 0}
 
 
@@ -302,7 +302,7 @@ def test_the_days_each_check_could_judge_are_in_the_app(site, table):
             shown = [day for first, last in runs for day in range(first, last + 1)]
             assert shown == [day_of(well, date) for date in days.loc[days["well"] == name, "date"]], (name, check)
             counted[check] += len(shown)
-    assert counted == {alarms.SUDDEN: 4799, alarms.WATER: 6435}
+    assert counted == {alarms.SUDDEN: 4798, alarms.WATER: 6435}
     assert wells["F-5"]["judged"] == wells["F-4"]["judged"] == {alarms.SUDDEN: [], alarms.WATER: []}
 
 
@@ -526,9 +526,9 @@ def test_the_figures_on_the_first_page_are_held_by_the_data(table, planted, revi
     one_sensor = of_f12["reasons"].str.contains("failed_gauge") | (of_f12["trust"] == "from_failed_input")
     share = one_sensor.sum() / len(flagged)
     checks["one sensor's share"] = (
-        abs(share - 0.75) < 0.01
+        abs(share - 2 / 3) < 0.01
         and f"{gauge_fails.year} to {of_f12['date'].max().year} One failed sensor on F-12 "
-        "accounts for three quarters of all flags"
+        "accounts for two thirds of all flags"
         in page
     )
     stops = table[table["reasons"].str.contains("field_hold")]
@@ -614,8 +614,8 @@ def test_the_figures_on_the_evidence_page_are_held_by_their_sources(table, plant
     )
     worst = max(row["mistakes"] / row["checked"] for row in planted.values())
     checks["planted mistakes"] = (
-        1 / 8000 < worst < 1 / 7000
-        and "Fewer than 1 in 7,000 of the other readings in those stretches were flagged by mistake." in page
+        1 / 5000 < worst < 1 / 4000
+        and "Fewer than 1 in 4,000 of the other readings in those stretches were flagged by mistake." in page
     )
 
     a, b = share_of_flags(reviewed, "a"), share_of_flags(reviewed, "b")
@@ -721,6 +721,7 @@ def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
         f"with {gauge.BURST_GAP_DAYS} days or more without one on each side",
         "R1 in short": f"a few days of readings with nothing for {month} before and after",
         "R2": f"a wellhead temperature within {gauge.ZERO_FLOOR:g} °C of zero",
+        "R2 annulus": f"in a run of zeros that covers {gauge.ZERO_RUN_DAYS} days or more on stream",
         "R3 held": f"The same to 0.001 on {NUMBERS[gauge.HELD_MIN_REPEATS]} or more days after the first",
         "R3 flat": f"stays within {gauge.FLAT_BAND:g} bar for {gauge.FLAT_DAYS} days or more",
         "R3 in short": f"a pressure that stays flat for {weeks}",
@@ -732,6 +733,9 @@ def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
         f"by {gauge.PUMP_RISE:.0f} bar or more",
         "R7": "a choke outside 0 to 100%, or more than 24 hours on stream (25 when the clocks go back)",
         "R9 small": f"a volume under {tenth} of the usual full day",
+        "R9 hours": f"Hours of {volumes.SHORT_HOURS:.0f} or less are flagged beside "
+        f"{volumes.FULL_SHARE:.0%} or more of the usual full day's volume",
+        "R9 split": f"its rate is over {NUMBERS[int(instruments.RATIO)]} times the usual",
         "R9 warm": f"warmed to {half} its usual flowing temperature",
         "R10 ratio": f"More than {NUMBERS[int(instruments.RATIO)]} times the median of the "
         f"{instruments.WINDOW.rstrip('D')} days around it, or under {fifth}",
@@ -746,7 +750,7 @@ def test_the_limits_on_the_rules_page_are_the_ones_the_rules_use(planted):
         f"with the choke within {shifts.CHOKE_STEADY:.0f} points and the oil rate within {shifts.RATE_STEADY:.0%}",
         "R13 planted": f"the rule caught {percent(*planted['R13']['caught'])}% of them",
     }
-    held({name: words in page for name, words in limits.items()}, 24)
+    held({name: words in page for name, words in limits.items()}, 27)
 
 
 def test_the_limits_in_the_reasons_are_the_ones_the_rules_use(table):

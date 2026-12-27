@@ -21,21 +21,24 @@ const FAULTS: Record<string, string[]> = {
     "Hours and volumes that don't match, 13 and 26 December 2011",
     "Downhole gauge dropped out, 29 March and 2 September 2009",
     "Water volume jumped with no other change, 24 and 25 May, and 22 November 2008",
-    "Negative water volume, 23 April 2008 and 13 August 2012",
+    "Wellhead pressure read zero or close to it, 3 and 4 June 2008",
     "Downhole temperature stuck at 106.0 °C, 8 and 9 October 2008",
-    "Wellhead pressure read zero, 3 June 2008",
+    "Oil and water split wrongly, 13 August 2012",
+    "Negative water volume, 23 April 2008",
   ],
   "F-14": [
+    "Annulus pressure read zero, 10 July 2008 to 21 July 2012",
     "Downhole temperature stuck, 97 days between August 2008 and March 2016",
-    "Downhole gauge dropped out, 44 days between March 2009 and August 2015",
+    "Downhole gauge dropped out, 45 days between March 2009 and August 2015",
     "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
     "Gauges stuck on one value, 28 and 29 October 2011",
     "Wellhead temperature stuck at 90.4 °C, 21 to 26 April 2011",
     "Annulus pressure stuck at 5.1 bar, 4 to 8 July 2008",
     "Downhole gauge read too low, 27 September 2013 and 27 June 2014",
-    "Negative water volume, 3 March 2009 and 13 August 2012",
+    "Wellhead pressure read zero or close to it, 4 to 6 September 2009",
     "Hours and volumes that don't match, 26 December 2011",
-    "Wellhead pressure read zero, 5 September 2009",
+    "Oil and water split wrongly, 13 August 2012",
+    "Negative water volume, 3 March 2009",
   ],
   "F-11": [
     "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
@@ -47,17 +50,18 @@ const FAULTS: Record<string, string[]> = {
   ],
   "F-15 D": [
     "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
-    "Hours and volumes that don't match, 29 to 31 January 2014",
+    "Hours and volumes that don't match, 29 to 31 January, and 10 February 2014",
+    "Downhole gauge dropped out, 28 August 2014 and 29 August 2015",
   ],
   "F-1 C": [
     "Recording system stopped, 22 to 24 August 2014, and 18 and 19 January 2015",
     "Hours and volumes that don't match, 3 days between August and December 2014",
-    "Downhole gauge dropped out, 3 days between August 2014 and April 2016",
+    "Downhole gauge dropped out, 4 days between August 2014 and April 2016",
     "Downhole temperature stuck at 108.2 °C, 26 to 28 July 2014",
     "Wellhead gauges read zero, 21 April 2016",
   ],
   "F-5": [
-    "Hours and volumes that don't match, 13 days between October 2011 and February 2015",
+    "Hours and volumes that don't match, 21 days between October 2011 and August 2016",
     "Wellhead pressure read zero, 11 and 12 April 2016",
   ],
   "F-4": ["Hours and volumes that don't match, 18 days between August 2008 and September 2016"],
@@ -112,7 +116,7 @@ describe("the faults and changes a well's page lists", () => {
       for (const c of measured) for (let d = 0; d < w.days; d++) if (["suspect", "failed"].includes(trustAt(field, w, c, d, false))) flagged++;
     }
     const listed = wells.flatMap((w) => [...listOf(w, "faults"), ...listOf(w, "outside")]).reduce((n, e) => n + e.readings, 0);
-    expect(flagged).toBe(5956);
+    expect(flagged).toBe(6877);
     expect(listed).toBe(flagged);
   });
 
@@ -134,7 +138,7 @@ describe("the faults and changes a well's page lists", () => {
 
   it("open on a day and a reading that show them", () => {
     const all = wells.flatMap((w) => [...listOf(w, "faults"), ...listOf(w, "outside")].map((e) => ({ w, e })));
-    expect(all).toHaveLength(44);
+    expect(all).toHaveLength(48);
     expect(all.filter(({ w, e }) => !["suspect", "failed"].includes(trustAt(field, w, e.open.channel, e.open.day, false)))).toEqual([]);
     const shut = wells.map((w) => ({ w, e: shutIns(field, w)! }));
     expect(shut.filter(({ w, e }) => !shutIn(field, w, e.open.day) || trustAt(field, w, e.open.channel, e.open.day, false) !== "valid")).toEqual([]);
@@ -295,10 +299,13 @@ describe("the sentence at the top of each well's page", () => {
     expect(tell(field, well("F-12"), gauge).when).toBe("From 12 October 2010 to the end");
     expect(SAID["F-12"]).toContain("Its downhole gauge, the sensor at the bottom, failed in October 2010.");
 
+    const [annulus] = listOf(well("F-14"), "faults");
+    expect([annulus.cause, isoOf(well("F-14").start, annulus.to)]).toEqual(["silent", "2012-07-21"]);
+    expect(SAID["F-14"]).toContain("Its annulus gauge read zero until July 2012");
     const drops = listOf(well("F-14"), "faults").filter((e) => e.cause === "out" && e.place === "bottom");
     expect(drops).toHaveLength(1);
     expect(tell(field, well("F-14"), drops[0]).when).toMatch(/2015$/);
-    expect(SAID["F-14"]).toContain("Its downhole gauge, the sensor at the bottom, often gave no reading until 2015.");
+    expect(SAID["F-14"]).toContain("and its downhole gauge, the sensor at the bottom, often gave no reading until 2015.");
 
     expect(Math.max(...listOf(well("F-11"), "faults").map(longest))).toBe(3);
     expect(SAID["F-11"]).toContain("It had only a few short faults once it had started.");
@@ -309,7 +316,7 @@ describe("the sentence at the top of each well's page", () => {
     expect([sea.cause, sea.from]).toEqual(["pumped", dayIn(well("F-15 D"), "2016-07-10")]);
     expect(SAID["F-15 D"]).toContain("In July 2016 the crew pumped in seawater and closed it for good.");
 
-    expect(wells.map((w) => listOf(w, "faults").length)).toEqual([11, 10, 6, 2, 5, 2, 1]);
+    expect(wells.map((w) => listOf(w, "faults").length)).toEqual([12, 12, 6, 3, 5, 2, 1]);
     const flagged = wells.map((w) => [...listOf(w, "faults"), ...listOf(w, "outside")].reduce((n, e) => n + e.readings, 0));
     expect(wells[flagged.indexOf(Math.min(...flagged))].name).toBe("F-4");
     expect(SAID["F-4"]).toContain("It had the fewest faults of the seven wells.");

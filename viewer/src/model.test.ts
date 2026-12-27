@@ -180,10 +180,10 @@ describe("a short day whose volumes tell another story", () => {
     expect(small).toEqual(expect.arrayContaining(["F-12 2011-12-26", "F-14 2011-12-26"]));
   });
 
-  it("is found on 32 days of the record, a week of them on F-5 when its hours stood at 12", () => {
+  it("is found on 23 days of the record, and on none with hours that a rule flags", () => {
     const found = (is: ReturnType<typeof against>) => days((w, day) => against(record.field, w, day) === is).sort();
     const week = "2016-07-26, 2016-07-27, 2016-07-28, 2016-07-29, 2016-07-30, 2016-07-31, 2016-08-01";
-    expect(found("ran")).toEqual([...on("F-15 D", "2014-02-10"), ...on("F-5", "2016-05-04, " + week)].sort());
+    expect(found("ran")).toEqual([]);
     expect(found("full")).toEqual(
       [
         ...on("F-4", "2008-09-27, 2010-10-18, 2012-10-27, 2012-12-04"),

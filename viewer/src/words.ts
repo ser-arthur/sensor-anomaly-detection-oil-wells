@@ -3,7 +3,7 @@
 /** What each well did, and the one thing to know about its readings. */
 export const SAID: Record<string, string> = {
   "F-12": "Produced oil from 2008 to 2016. Its downhole gauge, the sensor at the bottom, failed in October 2010.",
-  "F-14": "Produced oil from 2008 to 2016. Its downhole gauge, the sensor at the bottom, often gave no reading until 2015.",
+  "F-14": "Produced oil from 2008 to 2016. Its annulus gauge read zero until July 2012, and its downhole gauge, the sensor at the bottom, often gave no reading until 2015.",
   "F-11": "Produced oil from 2013 to 2016. It had only a few short faults once it had started.",
   "F-15 D": "Produced oil from 2014 to 2016. In July 2016 the crew pumped in seawater and closed it for good.",
   "F-1 C": "Produced oil from 2014 to 2016. It had few faults, and none lasted more than a few days.",
@@ -65,13 +65,16 @@ export const WHY: Record<string, string> = {
   cold_reading: "The gauge reads more than 5 °C colder than usual for this well in the same state.",
   pumped_in: "The bottom of the well cooled as the pressures at the top and bottom rose. Fluid was being pumped in, so the reading is right and the well changed.",
   pressure_order: "Downhole pressure is below wellhead pressure. The column of fluid between them makes that impossible.",
+  choke_pressure_order: "There is less pressure at the top of the well than the flow loses in the choke, which can't be. The gauge read zero on the day next to this one, and had probably dropped out on this day too.",
   temperature_order: "Downhole temperature is below wellhead temperature. Fluid cools on its way up, so two working gauges can't read this.",
   choke_range: "A choke can't be less than 0% or more than 100% open.",
   hours_range: "The well was on stream for more hours than the day had.",
   from_failed_input: "This is calculated from a reading on the same day that failed or is suspect.",
   volume_without_hours: "A volume is recorded on a day with no hours on stream.",
   hours_without_volume: "The well was on stream and its wellhead was warm, but no volume is recorded.",
+  volume_beyond_hours: "The file says that the well ran for half a day or so, yet it has about the volume of a full day. The choke and the readings at the top of the well stayed where they were, so the well probably ran all day and the hours are wrong.",
   negative_volume: "A volume can't be negative.",
+  wrong_split: "The water for this day is below zero, which can't be, and the oil is more than five times what the well usually gives in the time that it ran. The split between the two went wrong, so the oil is probably far too high.",
   volume_against_instruments: "The volume is more than five times the usual, or under a fifth of it, while the choke and the wellhead pressure and temperature stayed where they were.",
   field_hold: "Three or more wells repeated every pressure and temperature from the day before. The recording system for the gauges had stopped, so this is the last value that it took.",
   allocated_gas: "The gas was shared out between the wells in proportion to their oil. The total is right, but this well's share is only an estimate.",
@@ -87,50 +90,19 @@ export const WHY: Record<string, string> = {
 export const STOPPED_EARLY =
   "Pressure and temperature at the bottom both fell a long way on this day. The gauge had probably worked for only part of it, and the missing hours were averaged in as zero.";
 
-/** How the split between oil and water went wrong on a day that two wells ran for little more than half an hour. */
-const split = (oil: string, water: string): string =>
-  `The file has ${oil} Sm³ of oil and −${water} Sm³ of water for the half hour or so that the well ran. Water can't be below zero, so the split between the two went wrong that day, and the oil is probably far too high. The rules flag only the water.`;
-
 /** Readings that no rule flags and that are probably wrong all the same: the wells, readings and days, and what gives each of them away. */
 export const MISSED: { well: string; channels: string[]; days: [from: string, to: string][]; says: string }[] = [
-  ...[
-    { well: "F-14", days: ["2013-01-07"] },
-    { well: "F-15 D", days: ["2014-08-28", "2015-08-29"] },
-    { well: "F-1 C", days: ["2015-03-04"] },
-  ].map(({ well, days }) => ({
-    well,
-    channels: ["dhp", "dht"],
-    days: days.map((day): [string, string] => [day, day]),
-    says: "Pressure and temperature both dipped for this one day, by about the same percentage when set against the days on either side. The gauge had probably missed part of the day. The rule for part-day outages didn't catch this one.",
-  })),
-  ...[
-    { well: "F-12", days: ["2008-06-04"] },
-    { well: "F-14", days: ["2009-09-04", "2009-09-06"] },
-  ].map(({ well, days }) => ({
-    well,
-    channels: ["whp"],
-    days: days.map((day): [string, string] => [day, day]),
-    says: "The well was producing, so there was pressure at the top of it. The gauge read zero on the day next to this one, and had probably dropped out on this day too. The rule for dropouts looks for an exact zero, so it didn't catch this one.",
-  })),
   {
     well: "F-12",
     channels: ["whp"],
     days: [["2008-06-05", "2008-06-05"]],
-    says: "The gauge had dropped out on the two days before, and this value is well below the next day's 80 bar. It had probably worked for only part of the day.",
+    says: "The gauge had read zero or close to it on the two days before, and this value is well below the next day's 80 bar. It had probably worked for only part of the day.",
   },
-  { well: "F-12", channels: ["oil"], days: [["2012-08-13", "2012-08-13"]], says: split("633", "458") },
-  { well: "F-14", channels: ["oil"], days: [["2012-08-13", "2012-08-13"]], says: split("203", "59") },
   {
     well: "F-12",
     channels: ["water"],
     days: [["2008-11-21", "2008-11-21"]],
     says: "Water jumped from 13 to 734 Sm³ in a day. The next day's 683 Sm³ is flagged as a probable recording error, so this is probably one too. The rule leaves this day out, because the choke and the temperature at the top of the well had moved too.",
-  },
-  {
-    well: "F-14",
-    channels: ["annulus"],
-    days: [["2008-07-10", "2012-07-21"]],
-    says: "This gauge reads exactly zero on every recorded day from 10 July 2008 to 21 July 2012, so it was probably not working. No rule covers this.",
   },
 ];
 
@@ -140,6 +112,7 @@ export const ZERO: Record<string, string> = {
   dht: "It is always warm at the bottom of a well, so the gauge gave no reading that day.",
   whp: "There is always pressure at the top of a well that flows, so the gauge gave no reading that day.",
   wht: "The temperature at the top of a well is never exactly zero, so the gauge gave no reading that day.",
+  annulus: "This pressure moves when a well is opened or closed. The gauge stayed at zero through more than a month of flow, so it was probably not working.",
 };
 /** The same for the pressure at the top of a well that is closed, which can be zero. */
 export const BOTH_ZERO = "The pressure at the top of a closed well can fall to zero. Here the temperature is zero or missing as well, so neither gauge gave a reading that day.";
@@ -187,7 +160,10 @@ export const BESIDE: Record<string, string[]> = {
 export const PROOF: Record<string, string[]> = {
   part_day_outage: ["dhp", "dht"],
   first_day_back: ["dhp", "dht"],
+  choke_pressure_order: ["whp", "dp_choke"],
   temperature_order: ["dht", "wht"],
+  volume_beyond_hours: ["hours", "oil", "choke"],
+  wrong_split: ["oil", "water"],
   volume_against_instruments: ["choke", "whp"],
 };
 

@@ -23,10 +23,10 @@ describe("the list of what was found on a well", () => {
       if (unsure >= 0) expect(unsure, w.name).toBe(inside - 1);
     }
     expect(all.map(({ w, found }) => [w.name, found.faults.length, w.alarms.length, found.changes.length])).toEqual([
-      ["F-12", 12, 3, 3],
-      ["F-14", 12, 10, 4],
+      ["F-12", 13, 3, 3],
+      ["F-14", 14, 10, 4],
       ["F-11", 7, 8, 3],
-      ["F-15 D", 3, 5, 3],
+      ["F-15 D", 4, 5, 3],
       ["F-1 C", 6, 5, 2],
       ["F-5", 3, 0, 1],
       ["F-4", 1, 0, 1],
@@ -54,7 +54,7 @@ describe("a finding", () => {
       const again = findingOf(found, { field, well: w, channel, day, events: false });
       if (again?.e !== e || again.time !== time) other.push(`${w.name} ${e.cause} ${isoOf(w.start, day)}: ${again?.e.cause}`);
     }
-    expect(entries).toHaveLength(377);
+    expect(entries).toHaveLength(385);
     // A well is closed while the crew works on it, and the work says more about such a day.
     expect(other).toEqual(["F-12 shut 2010-09-23: job", "F-14 shut 2010-09-19: job", "F-11 shut 2016-04-17: job", "F-11 shut 2016-04-21: job"]);
   });
@@ -77,7 +77,7 @@ describe("a finding", () => {
     // F-12's gauge worked for part of the day before it failed. That day is read by itself.
     expect(wrong).toEqual(["F-12 dhp 2010-10-11", "F-12 dht 2010-10-11"]);
     expect(checked).toBe(144_136);
-    expect(flagged).toBe(5956);
+    expect(flagged).toBe(6877);
   });
 
   it("is no change in the well where the reading is in doubt", () => {
@@ -93,7 +93,8 @@ describe("a finding", () => {
         }
       }
     }
-    expect([doubted > 900, inside > 0]).toEqual([true, true]);
+    expect(doubted).toBe(30);
+    expect(inside).toBe(0);
   });
 
   it("opens at its longest time, and says so where it has more than two of them", () => {

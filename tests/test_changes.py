@@ -120,10 +120,10 @@ def test_only_valid_choke_readings_are_used(table):
 
 def test_every_window_of_the_record(found, table):
     days = changes.days_with_index(table)
-    assert len(days) == 5179
+    assert len(days) == 5178
     assert found.groupby("well").size().to_dict() == {w: n - 20 for w, n in days.groupby("well").size().items()}
     judged = found[found["score"].notna()]
-    assert (len(found), len(judged)) == (5079, 4799)
+    assert (len(found), len(judged)) == (5078, 4798)
     first = found.groupby("well")["score"].apply(lambda s: s.notna().to_numpy().argmax())
     assert (first == 56).all()
 
@@ -149,7 +149,7 @@ def test_nothing_later_is_used_to_raise_an_alarm(found, table):
     early = changes.windows(table[table["date"] <= "2015-03-31"])
     columns = ["well", "start", "end", "size", "noise", "score", "stopped", "alarm"]
     same = found[found["end"] <= "2015-03-31"]
-    assert len(early) == len(same) == 3635
+    assert len(early) == len(same) == 3634
     pd.testing.assert_frame_equal(early[columns], same[columns].reset_index(drop=True))
 
 

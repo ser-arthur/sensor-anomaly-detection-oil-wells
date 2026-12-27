@@ -45,8 +45,8 @@ REASONS = {
     "part_day_outage": Reason(
         "R4",
         SUSPECT,
-        "Pressure and temperature both sit at the same fraction of the day before or after: the gauge worked "
-        "for part of the day, and the missing hours counted as zero.",
+        "Pressure and temperature both sit at the same fraction of the day before or after, or of the level midway "
+        "between the two: the gauge worked for part of the day, and the missing hours counted as zero.",
     ),
     "first_day_back": Reason(
         "R4",
@@ -80,6 +80,12 @@ REASONS = {
         "Downhole temperature below wellhead temperature. Temperature rises with depth and fluid cools on its way "
         "up, so a working pair of gauges can't read this.",
     ),
+    "choke_pressure_order": Reason(
+        "R7",
+        SUSPECT,
+        "Wellhead pressure below the pressure drop across the choke while the well flowed. The flow can't lose more "
+        "pressure at the choke than it had when it got there.",
+    ),
     "choke_range": Reason("R7", SUSPECT, "A choke opening outside 0 to 100%."),
     "hours_range": Reason(
         "R7", SUSPECT, "More hours on stream than the day had: over 24, or over 25 on an autumn clock change."
@@ -99,7 +105,19 @@ REASONS = {
         "The well was on stream, its wellhead warmed to at least half its usual flowing temperature, and no "
         "volume was booked to it.",
     ),
+    "volume_beyond_hours": Reason(
+        "R9",
+        SUSPECT,
+        "The hours cover two thirds of the day or less, but a full day's oil and water were booked, and the choke and "
+        "wellhead readings stayed at their usual level: the well flowed for longer than the hours say.",
+    ),
     "negative_volume": Reason("R9", SUSPECT, "A negative volume."),
+    "wrong_split": Reason(
+        "R9",
+        SUSPECT,
+        "Oil booked at more than five times the well's usual rate on a day its water is negative: the liquid was "
+        "split wrongly between the two.",
+    ),
     "volume_against_instruments": Reason(
         "R10",
         SUSPECT,

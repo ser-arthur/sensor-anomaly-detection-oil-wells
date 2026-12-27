@@ -23,7 +23,7 @@ describe("the readings set beside the one that is open", () => {
         }
       }
     }
-    expect(found).toEqual({ part_day_outage: 58, first_day_back: 14, temperature_order: 19, volume_against_instruments: 3 });
+    expect(found).toEqual({ part_day_outage: 66, first_day_back: 14, choke_pressure_order: 5, volume_beyond_hours: 9, wrong_split: 2, temperature_order: 19, volume_against_instruments: 3 });
     expect(missing).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe("what is said of a reading on a day that the well was closed", () => {
       }
     }
     // On two of the 32 closed days with a small volume that volume is water, and the oil of those days is a zero that passed.
-    expect([closed > 3000, part > 1500, small, unbooked, full]).toEqual([true, true, 34, 26, 29]);
+    expect([closed > 3000, part > 1500, small, unbooked, full]).toEqual([true, true, 34, 26, 28]);
   });
 
   it("says where a short day has as much oil as a full one, and why that can be", () => {
@@ -164,23 +164,18 @@ describe("what is said of a reading on a day that the well was closed", () => {
 
 describe("what speaks against a reading that no rule flagged", () => {
   it("is a fault that the rules miss", () => {
-    expect(doubts(at("F-12", "whp", "2008-06-04"))[0]).toContain("The rule for dropouts looks for an exact zero");
-    expect(doubts(at("F-14", "dhp", "2013-01-07"))[0]).toContain("The rule for part-day outages didn't catch this one.");
-    expect(doubts(at("F-14", "annulus", "2010-06-01"))[0]).toContain("No rule covers this.");
-    expect([doubts(at("F-14", "annulus", "2012-07-22")), doubts(at("F-14", "whp", "2013-01-07"))]).toEqual([[], []]);
+    expect(doubts(at("F-12", "whp", "2008-06-05"))[0]).toContain("It had probably worked for only part of the day.");
+    expect(doubts(at("F-12", "water", "2008-11-21"))[0]).toContain("The rule leaves this day out");
+    expect([doubts(at("F-12", "whp", "2008-06-06")), doubts(at("F-12", "oil", "2008-11-21"))]).toEqual([[], []]);
   });
 
-  it("is a full day's volume in half a day's hours, and the choke tells which of the two is wrong", () => {
-    const says = "The file says that the well ran for 12.0 hours that day, yet it has about the volume of a full day. The choke stayed as open as on a full day, so the well probably ran all day and the hours are wrong.";
-    for (const channel of ["oil", "hours"]) expect(doubts(at("F-5", channel, "2016-07-26")), channel).toEqual([says]);
-    expect(sayings(at("F-5", "oil", "2016-07-26"))).toEqual(["No rule found a fault.", says]);
-    expect(doubts(at("F-5", "oil_rate", "2016-07-26"))).toEqual([says + " The oil rate is worked out from the hours, so it is too high."]);
-    expect(doubts(at("F-5", "whp", "2016-07-26"))).toEqual([]);
-    // F-4 has no choke in the file.
+  it("is a full day's volume in half a day's hours, where no rule can tell which of the two is wrong", () => {
+    expect(doubts(at("F-5", "wi", "2008-09-19"))).toEqual(doubts(at("F-5", "hours", "2008-09-19")));
+    expect(doubts(at("F-5", "whp", "2008-09-19"))).toEqual([]);
     expect(doubts(at("F-4", "wi", "2010-10-18"))[0]).toMatch(/^The file says that the well ran for \d+\.\d hours that day, yet it has about the volume of a full day\. One of the two may be wrong\.$/);
   });
 
-  it("is told on a volume, the hours and the oil rate of each day that has one, and on nothing else", () => {
+  it("is told on the hours and the volume of each day that has one, and on nothing else", () => {
     const told: Record<string, number> = {};
     for (const w of wells) {
       for (let day = 0; day < w.days; day++) {
@@ -192,14 +187,13 @@ describe("what speaks against a reading that no rule flagged", () => {
         }
       }
     }
-    expect([told.hours, Object.keys(told).sort()]).toEqual([22, ["hours", "oil", "oil_rate", "water", "wi"]]);
+    expect([told.hours, Object.keys(told).sort()]).toEqual([13, ["hours", "wi"]]);
   });
 
   it("is carried over to what is calculated from it", () => {
     const from = (name: string, channel: string, iso: string) => doubts(at(name, channel, iso));
-    expect(from("F-12", "dp_tubing", "2008-06-04")).toEqual(["This is calculated from the wellhead pressure, which is probably wrong on this day."]);
-    expect(from("F-14", "index", "2013-01-07")).toEqual(["This is calculated from the downhole pressure, which is probably wrong on this day."]);
-    expect(from("F-14", "oil_rate", "2012-08-13")).toEqual(["This is calculated from the oil, which is probably wrong on this day."]);
+    expect(from("F-12", "dp_tubing", "2008-06-05")).toEqual(["This is calculated from the wellhead pressure, which is probably wrong on this day."]);
+    expect(from("F-12", "water_cut", "2008-11-21")).toEqual(["This is calculated from the water, which is probably wrong on this day."]);
     let carried = 0;
     for (const w of wells) {
       for (const [channel, inputs] of Object.entries(INPUTS).filter(([c]) => w.channels[c])) {
@@ -211,7 +205,7 @@ describe("what speaks against a reading that no rule flagged", () => {
         }
       }
     }
-    expect(carried).toBeGreaterThan(8);
+    expect(carried).toBe(2);
   });
 
   it("is never said of a reading that is flagged already", () => {
@@ -226,7 +220,7 @@ describe("what speaks against a reading that no rule flagged", () => {
         }
       }
     }
-    expect([flagged, said > 900]).toEqual([0, true]);
+    expect([flagged, said]).toEqual([0, 30]);
   });
 });
 
@@ -247,7 +241,7 @@ describe("what the productivity of a day rests on", () => {
         checked++;
       }
     }
-    expect(checked).toBe(5179);
+    expect(checked).toBe(5178);
     expect(off).toEqual([]);
   });
 
@@ -322,10 +316,10 @@ describe("what a finding on the downhole gauge says", () => {
 
   it("says why the pressure fell less than the temperature in a closed well, where it did", () => {
     const [outages, less] = [on("part_day_outage"), " The pressure fell a little less, since it goes on rising at the bottom of a closed well."];
-    expect(outages).toHaveLength(29);
+    expect(outages).toHaveLength(33);
     for (const { w, day, iso } of outages) expect(all(w, "dhp", day).filter((x) => x === WHY.part_day_outage || x === WHY.part_day_outage + less), iso).toHaveLength(1);
     const told = outages.filter(({ w, day }) => all(w, "dhp", day).includes(WHY.part_day_outage + less));
-    expect(told.map(({ iso }) => iso)).toEqual(["F-14 2009-09-02", "F-11 2015-08-29", "F-1 C 2014-08-28"]);
+    expect(told.map(({ iso }) => iso)).toEqual(["F-14 2009-09-02", "F-11 2015-08-29", "F-15 D 2015-08-29", "F-1 C 2014-08-28", "F-1 C 2015-03-04"]);
     for (const { w, day, iso } of told) {
       expect(shutIn(field, w, day), iso).toBe(true);
       const [p, t] = ["dhp", "dht"].map((channel) => 1 - valueAt(w, channel, day)! / valueAt(w, channel, reference({ field, well: w, channel, day, events: false }))!);

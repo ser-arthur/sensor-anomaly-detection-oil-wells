@@ -56,8 +56,8 @@ export const GROUPS: Group[] = [
       },
       {
         code: "R2",
-        says: "A zero that can't be true, such as no pressure at the bottom of a flowing well.",
-        exact: "A downhole pressure or temperature at zero, or a wellhead temperature within 0.01 °C of zero. A zero wellhead pressure counts while the well is on stream, or when the wellhead temperature is zero or blank.",
+        says: "A zero that can't be true, such as no pressure at the bottom of a flowing well, or a gauge that stays at zero through a month of flow.",
+        exact: "A downhole pressure or temperature at zero, or a wellhead temperature within 0.01 °C of zero. A zero wellhead pressure counts while the well is on stream, or when the wellhead temperature is zero or blank. A zero annulus pressure counts in a run of zeros that covers 30 days or more on stream.",
         shape: { well: "F-14", channel: "dhp", from: "2009-03-20", to: "2009-04-24", open: "2009-04-05" },
       },
       {
@@ -69,7 +69,7 @@ export const GROUPS: Group[] = [
       {
         code: "R4",
         says: "Pressure and temperature fall by the same percentage on the same day. The gauge worked for only part of the day, and the missing hours were averaged in as zero.",
-        exact: "Both readings at one fraction of the day before or the day after. Also a gauge's first days back after zero, while both readings sit below 90% of the next day's.",
+        exact: "Both readings at one fraction of the day before or the day after, or of the level midway between the two. Also a gauge's first days back after zero, while both readings sit below 90% of the next day's.",
         shape: { well: "F-12", channel: "dhp", beside: "dht", from: "2009-08-18", to: "2009-09-16", open: "2009-09-02" },
       },
       {
@@ -81,13 +81,13 @@ export const GROUPS: Group[] = [
       },
       {
         code: "R7",
-        says: "The bottom of the well reads colder than the top, or has less pressure than the top. Two working gauges can't show that.",
-        exact: "Downhole below wellhead in pressure or temperature, a choke outside 0 to 100%, or more than 24 hours on stream (25 when the clocks go back).",
+        says: "The bottom of the well reads colder than the top, or has less pressure than the top. Or a flowing well has less pressure at the top than it loses in the choke. Working gauges can't show that.",
+        exact: "Downhole below wellhead in pressure or temperature, a wellhead pressure below the choke pressure drop while the well flows, a choke outside 0 to 100%, or more than 24 hours on stream (25 when the clocks go back).",
         shape: { well: "F-14", channel: "dht", beside: "wht", axis: [30, 108], from: "2013-05-01", to: "2013-05-30", open: "2013-05-15" },
       },
       {
         code: "R13",
-        says: "After an outage, a gauge comes back several bar too high or too low. When such faults were added on purpose, the rule caught 73% of them.",
+        says: "After an outage, a gauge comes back several bar too high or too low. When such faults were added on purpose, the rule caught 74% of them.",
         exact: "Downhole minus wellhead pressure moves by more than 5 bar between the week before an outage and the week after, with the choke within 2 points and the oil rate within 10%.",
       },
     ],
@@ -105,8 +105,8 @@ export const GROUPS: Group[] = [
       },
       {
         code: "R9",
-        says: "The day has hours on stream but no volume, a volume but no hours, or a volume below zero. Hours on stream is the time a well ran that day.",
-        exact: "With no hours, a volume under a tenth of the usual full day is flagged itself, and above that the hours are. With no volume, the wellhead must have warmed to half its usual flowing temperature.",
+        says: "The day has hours on stream but no volume, a volume but no hours, half a day of hours but a full day's volume, or a volume below zero. Hours on stream is the time a well ran that day.",
+        exact: "With no hours, a volume under a tenth of the usual full day is flagged itself, and above that the hours are. With no volume, the wellhead must have warmed to half its usual flowing temperature. Hours of 16 or less are flagged beside 90% or more of the usual full day's volume, when the choke and wellhead readings are steady. Oil is flagged beside water below zero when its rate is over five times the usual.",
         shape: { well: "F-15 D", channel: "oil", beside: "hours", from: "2014-01-16", to: "2014-02-05", open: "2014-01-31" },
       },
       {

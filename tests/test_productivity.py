@@ -27,14 +27,14 @@ def test_days_with_an_index_and_why_the_others_have_none(flowing):
     counts = productivity.summary(flowing)
     assert counts.to_dict("index") == {
         "F-12": dict(zip(counts.columns, [2511, 735, 4, 1724, 36, 12])),
-        "F-14": dict(zip(counts.columns, [2403, 2350, 1, 30, 5, 17])),
+        "F-14": dict(zip(counts.columns, [2403, 2349, 1, 31, 5, 17])),
         "F-11": dict(zip(counts.columns, [1021, 1010, 0, 5, 6, 0])),
         "F-15 D": dict(zip(counts.columns, [697, 695, 0, 2, 0, 0])),
         "F-1 C": dict(zip(counts.columns, [391, 389, 0, 2, 0, 0])),
         "F-5": dict(zip(counts.columns, [117, 0, 0, 117, 0, 0])),
     }
     assert list(counts.columns) == ["full_days", "with_index", *productivity.REASONS]
-    assert counts.sum().tolist() == [7140, 5179, 5, 1880, 47, 29]
+    assert counts.sum().tolist() == [7140, 5178, 5, 1881, 47, 29]
 
 
 def test_a_reason_is_given_exactly_where_the_index_is_blank(flowing):
@@ -47,7 +47,7 @@ def test_the_index_uses_valid_readings_only(flowing, table):
     used = table[table["channel"].isin(["hours", "oil", "water", "dhp"])]
     wide = used.pivot(index=["well", "date"], columns="channel", values=["value", "trust"])
     wide = wide.reindex(pd.MultiIndex.from_frame(has[["well", "date"]]))
-    assert len(wide) == 5179
+    assert len(wide) == 5178
     assert (wide["trust"] == trust.VALID).all().all()
     value = wide["value"].astype(float)
     rate = (value["oil"] + value["water"]) * 24 / value["hours"]
@@ -224,4 +224,4 @@ def test_the_command_writes_the_table_and_prints_the_count(flowing, table, tmp_p
     monkeypatch.setattr(productivity, "OUTPUT", tmp_path / "output" / "productivity.parquet")
     productivity.main()
     pd.testing.assert_frame_equal(pd.read_parquet(productivity.OUTPUT), flowing, check_dtype=False)
-    assert capsys.readouterr().out.startswith("5,179 of 7,140 full flowing days have a productivity index.")
+    assert capsys.readouterr().out.startswith("5,178 of 7,140 full flowing days have a productivity index.")

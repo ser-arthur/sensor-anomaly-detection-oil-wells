@@ -108,8 +108,8 @@ def test_a_model_sees_nothing_from_the_days_it_is_used_on_or_later(comparison):
 def test_every_method_judges_the_same_windows(comparison):
     judged = [set(rows.index[rows["score"].notna()]) for rows in comparison.windows.values()]
     assert all(places == judged[0] for places in judged)
-    assert len(judged[0]) == 4482
-    assert len(comparison.days) == 5177
+    assert len(judged[0]) == 4480
+    assert len(comparison.days) == 5175
 
 
 def test_the_check_is_compared_as_it_runs(comparison, table):
@@ -138,9 +138,9 @@ def test_what_each_method_finds(scored):
     columns = ["jobs_found", "jobs_confirmed", "restarts_alarmed", "choke_moves_alarmed", "away_from_jobs"]
     assert {method: tuple(row) for method, row in scored[columns].iterrows()} == {
         "two weeks before": (5, 4, 8, 3, 15),
-        "line, index": (4, 4, 8, 2, 15),
-        "trees, index": (4, 3, 8, 2, 13),
-        "line, downhole pressure": (3, 3, 10, 5, 15),
+        "line, index": (4, 4, 9, 2, 15),
+        "trees, index": (4, 3, 9, 2, 15),
+        "line, downhole pressure": (3, 3, 9, 5, 15),
         "trees, downhole pressure": (4, 3, 5, 6, 14),
     }
     jobs = ["F-14 January 2012", "F-1 C December 2014", "F-15 D August 2015", "F-11 November 2015"]
@@ -159,10 +159,10 @@ def test_the_planted_changes_each_method_catches(comparison, sites):
     counts = caught.groupby(["method", "factor"])["caught"].sum().unstack()
     assert {method: tuple(counts.loc[method]) for method in METHODS} == {
         "two weeks before": (61, 39, 40, 59),
-        "line, index": (38, 18, 25, 45),
-        "trees, index": (43, 23, 24, 46),
-        "line, downhole pressure": (38, 10, 26, 47),
-        "trees, downhole pressure": (18, 11, 12, 29),
+        "line, index": (39, 21, 25, 46),
+        "trees, index": (45, 23, 25, 47),
+        "line, downhole pressure": (37, 13, 23, 49),
+        "trees, downhole pressure": (17, 11, 12, 28),
     }
 
 
@@ -176,7 +176,7 @@ def test_a_line_on_the_choke_and_wellhead_pressure_finds_every_job_and_few_plant
     sites = models.quiet_sites(comparison)
     caught = models.planted(comparison, 0.5, sites).groupby("method")["caught"].sum()
     assert len(sites) == 84
-    assert caught.to_dict() == {CHECK: 67, METHODS[3]: 15}
+    assert caught.to_dict() == {CHECK: 67, METHODS[3]: 18}
 
 
 def test_nothing_is_caught_where_nothing_is_planted(comparison, sites):
@@ -203,5 +203,5 @@ def test_the_command_writes_the_comparison(comparison, table, tmp_path, monkeypa
     models.main()
     out = pd.read_csv(models.OUTPUT / "change_models.csv")
     assert out["method"].tolist() == METHODS
-    assert out["caught_-50pct"].tolist() == [61, 38, 43, 38, 18]
-    assert "4,482 windows judged by every method, 15 alarms allowed" in capsys.readouterr().out
+    assert out["caught_-50pct"].tolist() == [61, 39, 45, 37, 17]
+    assert "4,480 windows judged by every method, 15 alarms allowed" in capsys.readouterr().out

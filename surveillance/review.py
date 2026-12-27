@@ -154,13 +154,24 @@ GROUPS = (
     Group("R6 cold reading", frozenset({"cold_reading"}), None, 12),
     Group("R13 level shift", frozenset({"level_shift"}), None, 5),
     Group(
-        "R7 physical order", frozenset({"pressure_order", "temperature_order", "choke_range", "hours_range"}), None, 10
+        "R7 physical order",
+        frozenset({"pressure_order", "temperature_order", "choke_pressure_order", "choke_range", "hours_range"}),
+        None,
+        10,
     ),
     Group("R3 held value", frozenset({"held_value", "flat_value"}), None, 37),
     Group("R2 wellhead dropout", frozenset({"dropout"}), frozenset({"whp", "wht"}), 23),
     Group(
         "R9 volumes and hours",
-        frozenset({"volume_without_hours", "hours_without_volume", "negative_volume"}),
+        frozenset(
+            {
+                "volume_without_hours",
+                "hours_without_volume",
+                "volume_beyond_hours",
+                "negative_volume",
+                "wrong_split",
+            }
+        ),
         None,
         12,
     ),
