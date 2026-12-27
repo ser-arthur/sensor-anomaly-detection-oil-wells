@@ -2,7 +2,7 @@
 // them all, at the pointer and at the picked day, so that what they did on the same day can be read together. On a wide screen
 // the values are in a box beside the pointer. On a narrow one a finger would cover it, so they stand beside the names instead.
 import { CHECKS, drawAlarm, drawAlone, drawRings, FOLLOWS, headOf, titleOf, unjudged, verdictOf, verdictSign } from "./alarms";
-import { $, el, icon, narrow, phone, square } from "./dom";
+import { $, el, icon, narrow, phone, square, still } from "./dom";
 import { aimed, atDay, beyondAxis, C, changeMarks, dayAt, dot, FONT, isAmount, line, note, ring, setup, ticks, type Drawn, type Scale } from "./draw";
 import { tell, type Episode } from "./episodes";
 import { openMenu, type Menu } from "./menu";
@@ -10,7 +10,7 @@ import { changed, clamp, dayOf, FLAGGED, formatDate, stopped, trustAt, valueAt }
 import { roomFor, type Area } from "./naming";
 import { valueText } from "./reading";
 import { groupsOf, ICON } from "./readings";
-import { between, leastOf, moved, pinched, zoomed, type Days } from "./stretch";
+import { between, carried, COAST, leastOf, moved, paced, pinched, zoomed, type Days, type Pace } from "./stretch";
 import { explain, means } from "./tooltip";
 import type { Alarm, Field, Well } from "./types";
 import { DID, meaning } from "./words";
@@ -45,9 +45,9 @@ export interface Under {
 export interface ChartActions {
   pick: (channel: string, day: number) => void;
   alarm: (a: Alarm) => void;
-  /** Goes to other days: at once, as they are dragged, or gliding there. */
+  /** Goes to other days: at once, as they are dragged, or gliding there, over some milliseconds. */
   days: (days: Days) => void;
-  zoom: (days: Days) => void;
+  zoom: (days: Days, over?: number) => void;
   enlarge: (channel: string) => void;
   remove: (channel: string) => void;
   /** Tells which day the values beside the names are of, on a narrow screen. Nothing where no day is read. */
@@ -88,6 +88,10 @@ const tall = (small: number) => (phone() ? 186 + small * (NAME + 74) : 260 + sma
 
 /** How far a pointer is dragged over the charts to choose the days between, in pixels. */
 const SPREAD = 16;
+/** How long a finger rests on a day before it reads the charts from there on, in milliseconds. */
+const REST = 350;
+/** How far the charts fade out at an edge where the record goes on, in pixels. */
+const FADE = 24;
 
 /** The longest stretch, in days, on which the closed days are wide enough to be seen as bands. */
 const BANDS = 800;
@@ -228,11 +232,28 @@ export class Charts {
     this.scale = { lo: v.lo, hi: v.hi, x0: AXIS, x1: w - 1 };
     const { g } = setup($<HTMLCanvasElement>("base"), w, h);
     this.drawn = drawStack(g, v, this.scale, boxes);
+    if (narrow()) this.edges(g);
     this.names();
     this.faults(g);
     if (v.events) this.crew(g);
     this.above();
     this.values();
+  }
+
+  /** Lets the charts fade out at an edge where the record goes on. */
+  private edges(g: CanvasRenderingContext2D): void {
+    const { v, foot } = this;
+    const { lo, hi, x0, x1 } = this.scale;
+    g.globalCompositeOperation = "destination-out";
+    for (const [on, edge, to] of [[lo > 0, x0, x0 + FADE], [hi < v.well.days - 1, x1 + 1, x1 + 1 - FADE]] as const) {
+      if (!on) continue;
+      const fade = g.createLinearGradient(edge, 0, to, 0);
+      fade.addColorStop(0, "#000");
+      fade.addColorStop(1, "#0000");
+      g.fillStyle = fade;
+      g.fillRect(Math.min(edge, to), 0, FADE, foot);
+    }
+    g.globalCompositeOperation = "source-over";
   }
 
   /** The names of the small charts, each one above its chart. */
@@ -559,9 +580,16 @@ export class Charts {
     return { x, y, channel, day, alarm: null };
   }
 
-  /** Forgets the pointer, where the charts have moved under it. The day that was read on a narrow screen stays with the charts. */
-  still(): void {
-    if (!narrow()) this.forget();
+  /** How wide a day is where some days are on the charts, in pixels. */
+  private wide([from, to]: Days): number {
+    return (this.scale.x1 - this.scale.x0) / (to - from + 1);
+  }
+
+  /** Forgets the pointer, where the charts go to other days under it. The day that was read on a narrow screen stays for as long as it is on them. */
+  still([lo, hi]: Days): void {
+    const stays = (at: Charts["hover"]) => (narrow() && at && at.day >= lo && at.day <= hi ? at : null);
+    [this.hover, this.pressed] = [stays(this.hover), stays(this.pressed)];
+    $("tip").hidden = true;
   }
 
   /** Forgets the pointer and the day that was read. */
@@ -587,9 +615,13 @@ export class Charts {
 
   private bind(): void {
     const canvas = this.over;
-    /** Where a press began, the days that were on screen, and what was read last. */
-    let press: { x: number; y: number; days: Days; touch: boolean; was: Charts["hover"] } | null = null;
+    /** Where a press began, and whether that was on a day. The days that were on screen, and what was read last. Whether it drags the charts along where it goes sideways, as a finger would a map. Otherwise it reads them, or chooses the days that a mouse goes over. */
+    let press: { x: number; y: number; inside: boolean; days: Days; drags: boolean; was: Charts["hover"] } | null = null;
     let sliding = false;
+    let pace: Pace = { x: 0, at: 0, speed: 0 };
+    /** Until when the charts go on after a finger has let go of them. */
+    let coasts = 0;
+    let resting = 0;
     /** Whether a finger or a pointer has gone sideways since then. One that goes up or down scrolls the page. */
     const sideways = (at: { x: number; y: number }) => !!press && Math.abs(at.x - press.x) > Math.max(6, Math.abs(at.y - press.y));
     /** The fingers on the charts, and the days that two of them took hold of, with the shortest stretch that they can lead to. */
@@ -606,20 +638,21 @@ export class Charts {
       }
       const at = this.under(ev);
       const mouse = ev.pointerType === "mouse";
+      if (press && !sliding && sideways(at) && (press.drags || narrow())) {
+        sliding = true;
+        clearTimeout(resting);
+        press.days = [v.lo, v.hi];
+      }
+      if (press?.drags) {
+        if (!sliding) return;
+        pace = paced(pace, at.x, ev.timeStamp);
+        return this.can.days(moved(press.days, (press.x - at.x) / this.wide(press.days), v.well.days));
+      }
       if (narrow()) {
-        // A finger that goes sideways reads the charts.
-        sliding ||= sideways(at);
         if (mouse ? at.x >= scale.x0 && at.y <= this.foot : sliding) this.follow(at);
         return;
       }
-      if (press && (sliding || this.drag || sideways(at))) {
-        if (press.touch) {
-          // A finger drags the charts along, as it would a map.
-          sliding = true;
-          const perDay = (scale.x1 - scale.x0) / (press.days[1] - press.days[0] + 1);
-          this.can.days(moved(press.days, (press.x - at.x) / perDay, v.well.days));
-          return;
-        }
+      if (press && (this.drag || sideways(at))) {
         this.drag = { from: clamp(press.x, scale.x0, scale.x1), to: clamp(at.x, scale.x0, scale.x1) };
         this.follow(null);
       } else this.follow(mouse && at.x >= scale.x0 && at.y <= this.foot ? at : null);
@@ -634,15 +667,33 @@ export class Charts {
       sliding = false;
       canvas.setPointerCapture(ev.pointerId);
       if (ev.pointerType === "touch") fingers.set(ev.pointerId, x);
+      clearTimeout(resting);
+      if (ev.timeStamp < coasts) this.can.days([this.v.lo, this.v.hi]);
       if (fingers.size === 2) {
         const [one, other] = [...fingers.values()].map((at) => dayAt(this.scale, clamp(at, this.scale.x0, this.scale.x1 - 1)));
         pinch = { days: [one, other], least: leastOf([this.v.lo, this.v.hi]) };
         press = null;
         return;
       }
-      if (x >= this.scale.x0 && y <= this.foot) press = { x, y, days: [this.v.lo, this.v.hi], touch: ev.pointerType !== "mouse", was: this.hover };
+      const { lo, hi, well } = this.v;
+      const inside = x >= this.scale.x0 && y <= this.foot;
+      // With all of the record on the charts of a narrow screen there is nothing to drag them to.
+      const drags = ev.pointerType !== "mouse" && (!narrow() || hi - lo < well.days - 1);
+      if (!inside && !drags) return;
+      press = { x, y, inside, days: [lo, hi], drags, was: this.hover };
+      pace = { x, at: ev.timeStamp, speed: 0 };
+      if (!inside || !drags || !narrow()) return;
+      resting = window.setTimeout(() => {
+        press!.drags = false;
+        sliding = true;
+        this.follow(this.under(ev));
+      }, REST);
     });
+    // The page stays where it is under a finger that reads, and a finger that rests opens no menu of the browser.
+    canvas.addEventListener("touchmove", (ev) => press && sliding && !press.drags && ev.cancelable && ev.preventDefault(), { passive: false });
+    canvas.addEventListener("contextmenu", (ev) => fingers.size && ev.preventDefault());
     const lift = (ev: PointerEvent) => {
+      clearTimeout(resting);
       fingers.delete(ev.pointerId);
       if (fingers.size < 2) pinch = null;
     };
@@ -659,6 +710,12 @@ export class Charts {
       const began = press;
       press = null;
       if (!began) return;
+      if (began.drags && sliding) {
+        const now: Days = [this.v.lo, this.v.hi];
+        coasts = ev.timeStamp + COAST;
+        return this.can.zoom(still() ? now : carried(now, pace, ev.timeStamp, this.wide(now), this.v.well.days), COAST);
+      }
+      if (!began.inside) return;
       if (narrow()) {
         // The day that was read stays, with the values beside the names.
         const at = this.under(ev);
@@ -674,7 +731,6 @@ export class Charts {
         if (Math.abs(to - from) >= SPREAD) return this.can.zoom(between(a, b, well.days, leastOf([lo, hi])));
         this.above();
       }
-      if (sliding) return;
       const at = this.under(ev);
       if (at.alarm) this.can.alarm(at.alarm);
       else this.can.pick(at.channel, at.day);

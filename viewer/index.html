@@ -258,6 +258,11 @@
         </div>
       </header>
       <ul class="key" id="key"></ul>
+      <!-- On a narrow screen the days on the charts are chosen over them, and the two buttons lead to the days before and after. -->
+      <div class="period" id="period">
+        <button type="button" class="tool" id="earlier" aria-label="Earlier days"><svg class="i"><use href="#i-back"/></svg></button>
+        <button type="button" class="tool" id="later" aria-label="Later days"><svg class="i"><use href="#i-chev"/></svg></button>
+      </div>
       <div class="scroll" id="scroll">
         <div class="stage" id="stage">
           <canvas id="base"></canvas>

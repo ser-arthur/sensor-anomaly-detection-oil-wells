@@ -107,6 +107,12 @@ describe("the buttons for how much of a record to show", () => {
     const days = (n: number, unit: number) => String(Math.floor(n * unit));
     expect(buttons).toEqual([["All years", "all"], ["2 years", days(2, 365)], ["6 months", days(6, 365 / 12)], ["1 month", days(1, 365 / 12)]]);
   });
+
+  it("have two more over the charts of a narrow screen, to the days before and after", () => {
+    const period = page.slice(page.indexOf('id="period"'), page.indexOf('id="scroll"'));
+    expect([...period.matchAll(/<button [^>]*id="(\w+)" aria-label="([^"]+)"/g)].map(([, id, says]) => [id, says])).toEqual([["earlier", "Earlier days"], ["later", "Later days"]]);
+    expect(css).toMatch(/\n\.period \{ display: none; \}/);
+  });
 });
 
 describe("the first page", () => {

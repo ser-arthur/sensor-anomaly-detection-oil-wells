@@ -72,6 +72,9 @@ describe("dates and numbers", () => {
 
   it("are written the British way", () => {
     expect(formatDate("2010-10-10", 2)).toBe("12 October 2010");
+    // Each way of writing a date stays as it was asked for, whichever came before it.
+    const ways: Intl.DateTimeFormatOptions[] = [{}, { month: "short" }, { day: undefined }, { day: undefined, month: "short", year: undefined }, {}];
+    expect(ways.map((o) => formatDate("2010-09-10", 2, o))).toEqual(["12 September 2010", "12 Sept 2010", "September 2010", "Sept", "12 September 2010"]);
     expect(formatNumber(149866, 0)).toBe("149,866");
     expect(formatNumber(58, 1)).toBe("58.0");
   });

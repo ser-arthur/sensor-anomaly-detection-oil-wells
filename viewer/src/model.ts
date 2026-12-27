@@ -34,18 +34,16 @@ export const isoOf = (start: string, day: number) => dateOf(start, day).toISOStr
 /** Whether a text is a date that the calendar has. The browser would read 31 February as a day in March. */
 export const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(utc(text)) && isoOf(text, 0) === text;
 
-export function formatDate(start: string, day: number, options: Intl.DateTimeFormatOptions = {}): string {
-  return dateOf(start, day).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-    ...options,
-  });
-}
-
-/** What writes a number with each count of decimals. They are kept, since making one takes far longer than using it. */
+/** What writes a date in each of the ways that the app asks for, and a number with each count of decimals. They are kept, since making one takes far longer than using it. */
+const daters = new Map<string, Intl.DateTimeFormat>();
 const writers: Intl.NumberFormat[] = [];
+
+export function formatDate(start: string, day: number, options: Intl.DateTimeFormatOptions = {}): string {
+  const all: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric", timeZone: "UTC", ...options };
+  const way = JSON.stringify(all);
+  if (!daters.has(way)) daters.set(way, new Intl.DateTimeFormat("en-GB", all));
+  return daters.get(way)!.format(dateOf(start, day));
+}
 
 export const formatNumber = (value: number, decimals: number) =>
   (writers[decimals] ??= new Intl.NumberFormat("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })).format(value);

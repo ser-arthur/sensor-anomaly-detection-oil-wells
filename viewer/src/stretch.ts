@@ -3,6 +3,10 @@ import { clamp } from "./model";
 
 export type Days = [from: number, to: number];
 
+/** How long the charts take from one stretch to another, and how long they go on after a finger that dragged them has let go, in milliseconds. They begin three times as fast as they go on average, and slow down. */
+export const GLIDE = 280;
+export const COAST = 600;
+
 /** The shortest stretch that dragging and zooming lead to, as the days from its first one to its last. */
 export const LEAST = 7;
 /** The same from a stretch that is on the charts. It can be shorter already, where its days were asked for by their dates. */
@@ -18,6 +22,12 @@ export function around(day: number, length: number, days: number): Days {
   return [from, from + length];
 }
 
+/** The day that some days on the charts are about: the open one while it is among them, or else the one in their middle. All of a record is about the day that the first thing listed in it began. */
+export function centre([lo, hi]: Days, days: number, open: number | null, listed?: number): number {
+  if (open != null && open >= lo && open <= hi) return open;
+  return listed != null && hi - lo >= days - 1 ? listed : (lo + hi) / 2;
+}
+
 /** The stretch between two days, whichever of them comes first. It is kept inside the record, and is never shorter than `least`. */
 export function between(one: number, other: number, days: number, least = LEAST): Days {
   const [from, to] = [Math.min(one, other), Math.max(one, other)].map((day) => clamp(day, 0, days - 1));
@@ -28,6 +38,26 @@ export function between(one: number, other: number, days: number, least = LEAST)
 export function moved([from, to]: Days, by: number, days: number): Days {
   const step = clamp(Math.round(by), -from, days - 1 - to);
   return [from + step, to + step];
+}
+
+/** The stretch of the same length right after another one, or right before it. At an end of the record it is the last one that fits, which can have some days in common with the other. */
+export const nextTo = ([from, to]: Days, side: 1 | -1, days: number): Days => moved([from, to], side * (to - from + 1), days);
+
+/** A finger that drags the charts: where it was last, when that was, and how fast it went, in pixels for each millisecond. */
+export interface Pace {
+  x: number;
+  at: number;
+  speed: number;
+}
+
+/** The same once the finger has gone on to another place. Its steps are uneven, so its speed changes only in part with each of them. */
+export const paced = ({ x, at, speed }: Pace, to: number, now: number): Pace => ({ x: to, at: now, speed: 0.4 * speed + (0.6 * (to - x)) / Math.max(1, now - at) });
+
+/** The stretch that the charts come to rest on when a finger lets go of them: further on in its direction, by no more days than there are on them. They stay where they are if the finger had come to rest before that. `wide` is the width of a day in pixels. */
+export function carried([from, to]: Days, { at, speed }: Pace, now: number, wide: number, days: number): Days {
+  const length = to - from + 1;
+  const by = now - at < 60 ? (speed * COAST) / 3 / wide : 0;
+  return moved([from, to], clamp(-by, -length, length), days);
 }
 
 /** The stretch with one end pulled to another day. */

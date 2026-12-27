@@ -9,8 +9,8 @@ import type { Episode } from "./episodes";
 import { Layer } from "./layer";
 import { clamp, dateOf, dayOf, flooded, formatDate, isoOf, stopped, trustAt } from "./model";
 import { button, type Picked } from "./reading";
-import { marked, typed, type Days, type Period } from "./stretch";
-import { explain, hush, info, means } from "./tooltip";
+import { centre, marked, typed, type Days, type Period } from "./stretch";
+import { hush, signs, type Sign } from "./tooltip";
 import type { Alarm } from "./types";
 
 /** A month, counted from January of year 0. */
@@ -174,10 +174,7 @@ export class Calendar {
   private open(): void {
     if (!this.v) return;
     const { well, day, lo, hi, faults } = this.v;
-    // It opens on the open day, or on the days of the charts where these have left that day. With all of the record on them, it opens where the first thing listed happened.
-    const whole = hi - lo >= well.days - 1;
-    const near = day != null && (this.use === "day" || (day >= lo && day <= hi));
-    this.see(near ? day : whole && faults.length ? faults[0].open.day : Math.round((lo + hi) / 2));
+    this.see(Math.round(centre([lo, hi], well.days, day, faults[0]?.open.day)));
     // The keyboard of a phone or a tablet would cover the calendar.
     for (const field of Object.values(this.fields)) field.readOnly = !keys();
     this.turnTo(this.use);
@@ -192,8 +189,10 @@ export class Calendar {
   private turnTo(use: typeof this.use): void {
     this.use = use;
     this.wrong.clear();
-    this.goal = this.v.day;
-    this.set([this.v.lo, this.v.hi], use === "day" ? "day" : "from");
+    const { day, lo, hi } = this.v;
+    // The day to go to starts as the open one, where the charts still have it.
+    this.goal = day != null && day >= lo && day <= hi ? day : null;
+    this.set([lo, hi], use === "day" ? "day" : "from");
     this.layer.settle();
   }
 
@@ -250,7 +249,7 @@ export class Calendar {
   private aim(name: Name): void {
     const [from, to] = this.period;
     this.next = name;
-    if (name !== "day") this.see(name === "to" ? (to ?? from) : from);
+    this.see(name === "to" ? (to ?? from) : name === "from" ? from : (this.goal ?? this.at));
     this.draw();
     this.ask();
   }
@@ -483,10 +482,9 @@ export class Calendar {
   /** Says what the marks stand for, on the well that is open. */
   private key(): void {
     const { well } = this.v;
-    const on: [sign: HTMLElement, name: string, says: string][] = KEY.map(([sign, ...says]) => [square(sign), ...says]);
+    const on: Sign[] = KEY.map(([sign, ...says]) => [square(sign), ...says]);
     if (well.alarms.length) on.push([marksOf(well), "Alarm", CIRCLES]);
-    const all = info("What the marks mean", () => [el("dl", null, ...on.flatMap(([, name, says]) => [el("dt", null, name), el("dd", null, says)]))]);
-    this.signs.replaceChildren(...on.map(([sign, name, says]) => explain(el("li", null, sign, name), () => means(name, says))), el("li", "last", all));
+    this.signs.replaceChildren(...signs(on));
   }
 
   // ---------- the keyboard ----------

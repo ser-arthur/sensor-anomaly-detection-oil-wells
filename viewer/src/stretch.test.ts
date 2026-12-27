@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { around, between, isWhole, LEAST, marked, moved, pinched, pulled, typed, zoomed, type Days, type Period } from "./stretch";
+import { around, between, carried, centre, COAST, isWhole, LEAST, marked, moved, nextTo, paced, pinched, pulled, typed, zoomed, type Days, type Pace, type Period } from "./stretch";
 
 const DAYS = 3000;
 const inside = ([from, to]: Days) => from >= 0 && to <= DAYS - 1 && Number.isInteger(from) && Number.isInteger(to);
@@ -24,6 +24,29 @@ describe("a stretch of days", () => {
     expect(moved([100, 282], 30.4, DAYS)).toEqual([130, 312]);
     expect(moved([100, 282], -400, DAYS)).toEqual([0, 182]);
     expect(moved([2700, 2882], 400, DAYS)).toEqual([2817, 2999]);
+  });
+
+  it("is followed by one of the same length, with no day left out between them, up to the ends of the record", () => {
+    expect([nextTo([1000, 1182], 1, DAYS), nextTo([1000, 1182], -1, DAYS)]).toEqual([[1183, 1365], [817, 999]]);
+    for (const length of [30, 182, 730]) {
+      let [on, seen, steps]: [Days, number, number] = [[0, length], length + 1, 0];
+      for (; on[1] < DAYS - 1; steps++) {
+        const next = nextTo(on, 1, DAYS);
+        expect([next[0] <= on[1] + 1, next[1] - next[0], inside(next)], `${length}, step ${steps}`).toEqual([true, length, true]);
+        seen += next[1] - on[1];
+        on = next;
+      }
+      expect([seen, steps], String(length)).toEqual([DAYS, Math.ceil(DAYS / (length + 1)) - 1]);
+      expect(nextTo(on, 1, DAYS), String(length)).toEqual(on);
+      for (; steps; steps--) on = nextTo(on, -1, DAYS);
+      expect([on, nextTo(on, -1, DAYS)], String(length)).toEqual([[0, length], [0, length]]);
+    }
+  });
+
+  it("is about the open day while it is among its days, and all of a record about the first thing that is listed", () => {
+    expect([centre([100, 282], DAYS, 120), centre([100, 282], DAYS, 100), centre([100, 282], DAYS, 282)]).toEqual([120, 100, 282]);
+    for (const open of [null, 99, 283]) expect(centre([100, 282], DAYS, open, 1700), String(open)).toBe(191);
+    expect([centre([0, DAYS - 1], DAYS, null, 1700), centre([0, DAYS - 1], DAYS, null), centre([0, DAYS - 1], DAYS, 120, 1700)]).toEqual([1700, 1499.5, 120]);
   });
 
   it("can have each end pulled, but never past the other one", () => {
@@ -98,6 +121,43 @@ describe("a stretch of days", () => {
     // Fingers side by side ask for more days than there are.
     expect(pinched([1000, 1100], [0.5, 0.5], DAYS)).toEqual([0, 2999]);
     expect(inside(pinched([5, 2990], [0.1, 0.9], DAYS))).toBe(true);
+  });
+});
+
+describe("a finger that drags the charts", () => {
+  const STEP = 16;
+  /** The pace of a finger after some steps, each of them so many pixels to the right. */
+  const after = (steps: number[]): Pace => steps.reduce((pace, by) => paced(pace, pace.x + by, pace.at + STEP), { x: 200, at: 1000, speed: 0 });
+  const even = (by: number) => after(Array(6).fill(by));
+  const WIDE = 2;
+  const ON: Days = [1000, 1181];
+  const rest = (pace: Pace, on = ON, wait = STEP) => carried(on, pace, pace.at + wait, WIDE, DAYS);
+
+  it("has the speed of its last steps, however uneven they are", () => {
+    expect(even(STEP)).toMatchObject({ x: 200 + 6 * STEP, at: 1000 + 6 * STEP });
+    expect(even(STEP).speed).toBeCloseTo(1, 1);
+    expect(Math.abs(after([20, 12, 20, 12, 20, 12]).speed - 1)).toBeLessThan(0.2);
+    // Two events that come at the same moment still give a speed.
+    expect(Number.isFinite(paced(even(STEP), 400, 1000 + 6 * STEP).speed)).toBe(true);
+    // It turned round, and only the way that it goes now counts.
+    expect(after([16, 16, 16, 16, -16, -16, -16]).speed).toBeLessThan(-0.7);
+  });
+
+  it("sends them on in its direction, as far as something goes that starts at its speed and slows down to a stop", () => {
+    // The charts begin three times as fast as they go on average.
+    const days = Math.round((even(STEP).speed * COAST) / 3 / WIDE);
+    expect(days).toBeGreaterThan(80);
+    expect([rest(even(-STEP)), rest(even(STEP))]).toEqual([[1000 + days, 1181 + days], [1000 - days, 1181 - days]]);
+  });
+
+  it("leaves them where they are once it has come to rest", () => {
+    expect(rest(even(-STEP), ON, 100)).toEqual(ON);
+    expect(rest(after([-16, -16, -16, 0, 0, 0, 0, 0, 0, 0]))).toEqual(ON);
+  });
+
+  it("never sends them past more days than there are on them, or out of the record", () => {
+    expect([rest(even(-400)), rest(even(400))]).toEqual([[1182, 1363], [818, 999]]);
+    expect([rest(even(-400), [2700, 2881]), rest(even(400), [60, 241])]).toEqual([[2818, 2999], [0, 181]]);
   });
 });
 

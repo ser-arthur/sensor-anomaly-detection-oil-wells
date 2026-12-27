@@ -17,8 +17,8 @@ import { fold, folded, folder, type Pane } from "./panes";
 import { pictureOf, savePicture } from "./picture";
 import { button, companions, usual, type Picked } from "./reading";
 import { feedReadings, firstChange, flows, ICON, listReadings, markReadings, MOST } from "./readings";
-import { around, between, isWhole, type Days } from "./stretch";
-import { explain, hush, info, means } from "./tooltip";
+import { around, between, centre, GLIDE, isWhole, nextTo, type Days } from "./stretch";
+import { explain, hush, info, means, signs, type Sign } from "./tooltip";
 import type { Alarm, Field, Trust, Well } from "./types";
 import { Whole } from "./whole";
 import { MARKS, meaning, SAID } from "./words";
@@ -128,10 +128,10 @@ function title(): void {
 /** The words over the charts that say what their marks mean. They name only what this well and these readings can show. */
 function key(): void {
   const { alarm } = S;
-  const on: [mark: HTMLElement, name: string, says: string][] = [];
+  const on: Sign[] = [];
   const km = (name: string) => el("span", "km " + name);
   if (alarm && FOLLOWS[alarm.check] === S.channel) {
-    on.push(...TERMS[alarm.check].map((t): [HTMLElement, string, string] => [km(t.mark), t.name, t.says]), [mark(alarm), "Alarm", CIRCLES]);
+    on.push(...TERMS[alarm.check].map((t): Sign => [km(t.mark), t.name, t.says]), [mark(alarm), "Alarm", CIRCLES]);
   } else {
     const all = [S.channel, ...S.beside];
     const drawn = new Set(all.flatMap((c) => labelsOf(records(), c)));
@@ -147,16 +147,19 @@ function key(): void {
     if (W!.alarms.length) on.push([marksOf(W!), "Alarm", CIRCLES]);
   }
   if (S.events && F.events.some((e) => e.well === W!.name)) on.push([el("i", "crewed"), "Crew's report", "A day on which a drilling report explains the readings around it."]);
-  const all = info("What the marks mean", () => [el("dl", "all", ...on.flatMap(([, name, says]) => [el("dt", null, name), el("dd", null, says)]))]);
-  $("key").replaceChildren(...on.map(([sign, name, says]) => explain(el("li", null, sign, name), () => means(name, says))), el("li", "last", all));
+  $("key").replaceChildren(...signs(on));
 }
+
+/** The buttons that lead to the days before and after those on the charts of a narrow screen. */
+const SIDES = [["earlier", -1, "Earlier"], ["later", 1, "Later"]] as const;
 
 /** The dates on screen, and which of the buttons for a stretch of days stands for them. */
 function ranges(): void {
   // While the charts are on their way to some days, the calendar is there already.
   const [lo, hi] = going ?? [S.lo, S.hi];
   calendar.follow({ ...shown(), lo, hi });
-  $("to-date").querySelector("span")!.textContent = spell(W!, S.lo, S.hi);
+  // Where a small phone has no room for both dates on one line, the second one starts a new line.
+  $("to-date").querySelector("span")!.textContent = spell(W!, S.lo, S.hi).replace(/ (?!to )/g, "\u00a0");
   const length = S.hi - S.lo;
   document.querySelectorAll<HTMLButtonElement>("#range button").forEach((b) => {
     const r = b.dataset.r!;
@@ -164,6 +167,12 @@ function ranges(): void {
     b.hidden = r !== "all" && isWhole(+r, W!.days);
     b.setAttribute("aria-pressed", String(r === "all" ? length >= W!.days - 1 : Math.abs(+r - length) < 3));
   });
+  $("period").classList.toggle("all", length >= W!.days - 1);
+  for (const [id, side, name] of SIDES) {
+    const to = nextTo([lo, hi], side, W!.days);
+    $<HTMLButtonElement>(id).disabled = to[0] === lo;
+    $(id).setAttribute("aria-label", `${name} days, ${spell(W!, ...to)}`);
+  }
 }
 
 // ---------- the days on screen ----------
@@ -171,31 +180,32 @@ let moving = 0;
 /** Where the charts are on their way to. */
 let going: Days | null = null;
 
-/** Goes to the days that a visitor asks for on the charts themselves. The view is theirs from then on. */
-function visit(days: Days, glide: boolean): void {
+/** Goes to the days that a visitor asks for on the charts themselves: at once, or gliding there over some milliseconds. The view is theirs from then on. */
+function visit(days: Days, over = 0): void {
   S.own = null;
-  (glide ? show : follow)(days);
+  if (over) show(days, over);
+  else follow(days);
 }
 
 /** Goes to some days at once, as they are dragged. */
 function follow([lo, hi]: Days): void {
   cancelAnimationFrame(moving);
   going = null;
-  charts.still();
+  charts.still([lo, hi]);
   Object.assign(S, { lo, hi });
   draw();
 }
 
 /** Moves to some days, quickly enough to keep up and slowly enough to see where it went. */
-function show([lo, hi]: Days): void {
+function show([lo, hi]: Days, over = GLIDE): void {
   cancelAnimationFrame(moving);
-  charts.still();
+  charts.still([lo, hi]);
   const [a, b] = [S.lo, S.hi];
   if (still() || (a === lo && b === hi)) return follow([lo, hi]);
   going = [lo, hi];
   const began = performance.now();
   const step = (now: number) => {
-    const part = clamp((now - began) / 280, 0, 1);
+    const part = clamp((now - began) / over, 0, 1);
     if (part >= 1) return follow([lo, hi]);
     const eased = 1 - Math.pow(1 - part, 3);
     S.lo = Math.round(a + (lo - a) * eased);
@@ -308,10 +318,17 @@ function page(): void {
   left = null;
 }
 
+/** The way back to the day that the page is about, where the charts have left it. */
+function off(): HTMLElement | null {
+  const { day, lo, hi } = S;
+  if (day == null || (day >= lo && day <= hi)) return null;
+  return button("under", () => visit(around(day, hi - lo, W!.days), GLIDE), el("span", null, "Back to " + formatDate(W!.start, day, { month: "short" })));
+}
+
 /** The line under the name of the large chart: the day that the values beside the names are of, and what was found on it or whether the well was closed. */
 function readout(at: Under | null): void {
   const box = $("readout");
-  if (!at) return box.replaceChildren("Touch a chart to read its values");
+  if (!at) return box.replaceChildren(off() ?? (S.hi - S.lo < W!.days - 1 ? "Tap to read a day, swipe to move along" : "Touch a chart to read its values"));
   const { channel, day } = at;
   const alarm = at.alarm ?? W!.alarms.find((a) => a.raised === day && a !== S.alarm);
   const open = alarm ? null : findingOf(FOUND, { ...records(), channel, day });
@@ -363,13 +380,16 @@ function swap(at: number, channel: string): void {
   draw();
 }
 
-/** Puts the parts of the charts in the order that they have on screen. On a narrow one the meaning of the marks stands under the charts, and the buttons and the table under the strip. */
+/** Puts the parts of the charts in the order that they have on screen. On a narrow one the choice of days stands over the charts, the meaning of the marks under them, and the buttons and the table under the strip. */
 function arrange(): void {
   const [box, head] = [$("charts"), $("charts").querySelector(".card-h")!];
   if (narrow()) {
+    $("period").prepend($("range"));
+    $("earlier").after($("to-date"));
     $("scroll").after($("key"));
     box.append($("acts"), $("days"));
   } else {
+    $("whole-h").after($("range"), $("to-date"));
     head.append($("acts"));
     head.after($("key"));
     $("scroll").after($("days"));
@@ -736,8 +756,8 @@ export function leaveWells(): void {
 /** Makes the page answer to a visitor. `forward` adds a step to the browser's history. */
 export function bindWells(forward: () => boolean): void {
   step = forward;
-  const days = (to: Days) => visit(to, false);
-  const zoom = (to: Days) => visit(to, true);
+  const days = (to: Days) => visit(to);
+  const zoom = (to: Days, over = GLIDE) => visit(to, over);
   charts = new Charts({ pick, alarm: openAlarm, days, zoom, enlarge: choose, remove: compare, read: readout, swap });
   whole = new Whole({ days, zoom, alarm: openAlarm });
   calendar = new Calendar((day) => pick(S.channel, day), zoom);
@@ -749,7 +769,7 @@ export function bindWells(forward: () => boolean): void {
       charts.hold(to);
       if (!moved) return;
       // The charts follow the table to days that they don't show.
-      if (to[0] < S.lo || to[1] > S.hi) visit(around((to[0] + to[1]) / 2, S.hi - S.lo, W!.days), false);
+      if (to[0] < S.lo || to[1] > S.hi) visit(around((to[0] + to[1]) / 2, S.hi - S.lo, W!.days));
       else drawer.draw(shown(), S.every, every);
     },
     close: () => {
@@ -770,14 +790,6 @@ export function bindWells(forward: () => boolean): void {
     size = now;
     draw();
   }).observe($("stage"));
-}
-
-/** The day that a shorter stretch is centred on: the picked one, or the middle of what is on screen. With all of the record on screen, that is where the first thing listed began. */
-function middle(): number {
-  const day = at();
-  if (day != null) return day;
-  const all = S.hi - S.lo >= W!.days - 1;
-  return all && FOUND.faults.length ? FOUND.faults[0].open.day : (S.lo + S.hi) / 2;
 }
 
 /** Says on a button for a moment what a press did. */
@@ -801,9 +813,13 @@ function bindButtons(): void {
     b.onclick = () => {
       if (!W) return;
       const r = b.dataset.r!;
-      visit(r === "all" ? [0, W.days - 1] : around(middle(), +r, W.days), true);
+      visit(r === "all" ? [0, W.days - 1] : around(centre([S.lo, S.hi], W.days, at(), FOUND.faults[0]?.open.day), +r, W.days), GLIDE);
     };
   });
+  for (const [id, side] of SIDES) {
+    $(id).onclick = () => W && visit(nextTo(going ?? [S.lo, S.hi], side, W.days), GLIDE);
+    explain($(id), () => [el("p", null, $(id).getAttribute("aria-label")!)]);
+  }
   $("to-days").onclick = () => W && table(!S.table);
   $("to-save").onclick = () => {
     if (!W) return;
@@ -854,7 +870,7 @@ function bindKeys(): void {
       else if (S.day != null || (narrow() && S.page)) back();
     } else if ((k === "arrowright" || k === "arrowleft") && S.day != null && !S.alarm) {
       ev.preventDefault();
-      charts.still();
+      charts.still([S.lo, S.hi]);
       pick(S.about, at()! + (k === "arrowright" ? 1 : -1) * (ev.shiftKey ? 30 : 1));
     }
   });

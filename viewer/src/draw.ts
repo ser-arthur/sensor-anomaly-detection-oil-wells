@@ -1,5 +1,5 @@
 // Canvas drawing: a reading over time, its whole record in small, the time axis, and a well's line on the health map.
-import { clamp, dateOf, dayOf, formatNumber, niceStep, trustAt } from "./model";
+import { clamp, dateOf, dayOf, formatDate, formatNumber, niceStep, trustAt } from "./model";
 import { crosses } from "./naming";
 import type { Behind, Field, Series, Trust, WellListing } from "./types";
 
@@ -154,7 +154,7 @@ export function ticks(start: string, s: Scale): [number, string][] {
       const d = dayOf(start, first.toISOString().slice(0, 10));
       if (d > s.hi) break;
       if (first.getUTCMonth() % every !== 0) continue;
-      const month = first.toLocaleString("en-GB", { month: "short", timeZone: "UTC" });
+      const month = formatDate(start, d, { day: undefined, month: "short", year: undefined });
       const year = first.getUTCFullYear();
       const length = new Date(Date.UTC(year, first.getUTCMonth() + 1, 0)).getUTCDate();
       for (const date of span < 16 ? Array.from({ length }, (_, k) => k + 1) : weeks ? [1, 8, 15, 22] : [1]) {
@@ -362,25 +362,33 @@ export function line(
   let zero = false;
   const fits = (d: number) => !!o.fit?.(d) && v[d] != null && at(d) === "valid";
   const fitted = Array.from({ length: s.hi - s.lo + 1 }, (_, i) => s.lo + i).some(fits);
-  for (let d = s.lo; d <= s.hi; d++) {
-    const value = v[d];
-    if (value == null || (fitted && !fits(d))) continue;
-    const t = at(d);
-    if (t === "failed") {
-      zero = true;
-      continue;
+  /** Widens the axis to the readings of some days. */
+  const reach = (from: number, to: number) => {
+    for (let d = from; d <= to; d++) {
+      const value = v[d];
+      if (value == null || (fitted && !fits(d))) continue;
+      const t = at(d);
+      if (t === "failed") {
+        zero = true;
+        continue;
+      }
+      if (t === "not_fitted") continue;
+      mn = Math.min(mn, value);
+      mx = Math.max(mx, value);
     }
-    if (t === "not_fitted") continue;
-    mn = Math.min(mn, value);
-    mx = Math.max(mx, value);
-  }
+  };
+  reach(s.lo, s.hi);
   const amount = isAmount(field, channel);
   const empty = !zero && !isFinite(mn);
+  // Zeros alone say nothing of the scale, so days that hold nothing else have the one of the well's whole record.
+  const zeros = !empty && (!isFinite(mn) || (mn === 0 && mx === 0));
+  const [first, last] = zeros ? [0, v.length - 1] : [s.lo, s.hi];
+  if (zeros) reach(first, last);
   const runs = amount ? [] : [...spells(at, s.lo, s.hi)].filter(([t, a, b]) => t === "from_failed_input" && b - a + 1 >= RUN);
   const inRun = new Set(runs.flatMap(([, a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)));
   if (!isFinite(mn)) [mn, mx] = [0, 1];
   const largest = mx;
-  if (field.channels[channel].kind === "index" && mx > mn) mx = indexTop(v.slice(s.lo, s.hi + 1).filter((x) => x != null));
+  if (field.channels[channel].kind === "index" && mx > mn) mx = indexTop(v.slice(first, last + 1).filter((x) => x != null));
   // An index is read as a share of what it was, so its axis starts at zero.
   if (zero || amount || field.channels[channel].kind === "index" || mn < (mx - mn) * 0.6) mn = Math.min(0, mn);
   if (mx === mn) mx = mn + 1;

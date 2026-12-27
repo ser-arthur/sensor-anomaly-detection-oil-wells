@@ -258,6 +258,25 @@ describe("the axis of a reading", () => {
     expect(drawn("F-12", "whp", "2010-10-01", "2010-11-01").bot).toBeGreaterThan(50);
   });
 
+  it("is the one of the well's whole record where the days hold nothing but zeros", () => {
+    const record = (name: string, channel: string) => {
+      const w = well(name);
+      return Math.max(...w.channels[channel].v.map((v, day) => (v != null && trustAt(field, w, channel, day, false) !== "failed" ? v : 0)));
+    };
+    // The gauge at the bottom of F-12 had failed by then, so the days after it are seen against what it read before.
+    const failed = drawn("F-12", "dhp", "2012-01-01", "2012-07-01");
+    expect(record("F-12", "dhp")).toBeGreaterThan(300);
+    expect([failed.bot, failed.top / record("F-12", "dhp"), failed.words]).toEqual([0, expect.closeTo(1.05, 5), ["0", "100", "200", "300"]]);
+    // F-11 was closed on these days, and nothing flowed from it.
+    const w = well("F-11");
+    const days = Array.from({ length: 5 }, (_, i) => dayIn(w, "2014-08-20") + i);
+    expect(days.map((day) => w.channels.oil.v[day])).toEqual([0, 0, 0, 0, 0]);
+    const closed = drawn("F-11", "oil", "2014-08-20", "2014-08-24");
+    expect([closed.bot, closed.top / record("F-11", "oil")]).toEqual([0, expect.closeTo(1.05, 5)]);
+    // One day with oil is enough for a scale of its own.
+    expect(drawn("F-11", "oil", "2014-08-20", "2014-08-26").top).not.toBeCloseTo(closed.top, 0);
+  });
+
   it("is left out, with nothing on it, where the reading has no values", () => {
     // Productivity can't be worked out without a gauge at the bottom.
     const { empty, words } = drawn("F-12", "index", "2012-01-01", "2012-07-01");

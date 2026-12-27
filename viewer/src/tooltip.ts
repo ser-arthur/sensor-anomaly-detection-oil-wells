@@ -150,5 +150,15 @@ export function info(label: string, says: () => Node[]): HTMLButtonElement {
   return b;
 }
 
+/** A sign that is drawn on a chart or in the calendar, its name, and what it means. */
+export type Sign = [sign: HTMLElement, name: string, says: string];
+
+/** Some signs as the items of a list. The last one holds the "i" that explains them all, so that it never has a line to itself. */
+export function signs(all: Sign[]): HTMLElement[] {
+  const items = all.map(([sign, name, says]) => explain(el("li", null, sign, name), () => means(name, says)));
+  items[items.length - 1].append(info("What the marks mean", () => [el("dl", null, ...all.flatMap(([, name, says]) => [el("dt", null, name), el("dd", null, says)]))]));
+  return items;
+}
+
 /** A word with a dotted line under it, which explains itself. */
 export const term = (word: string, says: () => Node[]): HTMLButtonElement => explainer(el("button", "term", word), says);

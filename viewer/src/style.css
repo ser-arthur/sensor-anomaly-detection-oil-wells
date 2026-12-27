@@ -145,6 +145,7 @@ canvas { display: block; max-width: 100%; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 14px; color: var(--ink); }
 .key li { display: inline-flex; align-items: center; gap: 9px; }
 .key small { font-size: 14px; color: var(--ink-3); margin-left: -3px; }
+.key .info { margin-left: -3px; }
 .km { width: 18px; height: 12px; display: grid; align-items: center; justify-items: center; }
 .km::before { content: ""; width: 18px; height: 3px; background: var(--t-valid); }
 .km.suspect::before, .km.failed::before { width: 4px; height: 12px; }
@@ -293,7 +294,6 @@ canvas { display: block; max-width: 100%; }
 .acts { display: flex; gap: 10px; }
 .charts .key { margin: 12px 20px 0; gap: 2px 20px; font-size: 13px; line-height: 28px; color: var(--ink-2); }
 .charts .key li { gap: 8px; cursor: default; }
-.charts .key .last { margin-left: -14px; }
 /* On the charts a mark is drawn as the charts draw it: a line, a dot for a suspect reading, and a heavy line for a failed one. */
 :is(.charts, .feed, .rows) .km { width: 15px; }
 :is(.charts, .feed, .rows) .km::before { width: 100%; }
@@ -311,9 +311,9 @@ canvas { display: block; max-width: 100%; }
 .km.median::before { background: var(--ink); }
 .km.range::before { height: 11px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .scroll { flex: 1 0 180px; min-height: 0; margin-top: 12px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--hair-2) transparent; }
-.stage { position: relative; height: 100%; margin: 0 20px; }
+.stage { position: relative; height: 100%; margin: 0 20px; touch-action: pan-y; }
 .stage canvas { position: absolute; left: 0; top: 0; max-width: none; }
-#over { cursor: crosshair; touch-action: pan-y; }
+#over { cursor: crosshair; }
 .names > div { position: absolute; left: 0; display: flex; align-items: center; gap: 4px; }
 .names .name { display: flex; align-items: center; padding: 1px 0; font-size: 14px; line-height: 21px; font-weight: 500; color: var(--ink); }
 .names .name .i { width: 16px; height: 16px; margin: 0 8px 0 -2px; color: var(--ink-3); }
@@ -338,6 +338,7 @@ canvas { display: block; max-width: 100%; }
 .time-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .time h3 { display: flex; align-items: center; margin-right: auto; font-size: 14px; white-space: nowrap; }
 .time h3 .info { margin-left: 1px; }
+.period { display: none; }
 /* It is as wide as its longest dates, so that it stands still while they change. */
 #to-date { min-width: 224px; }
 #to-date span { flex: 1; text-align: center; }
@@ -438,7 +439,6 @@ canvas { display: block; max-width: 100%; }
 .calendar .key li { gap: 6px; }
 .calendar .key .sq, .calendar .key .ring { width: 7px; height: 7px; }
 .calendar .key .marks { gap: 2px; }
-.calendar .key .info { margin-left: -5px; }
 
 /* The table of days takes the place of the small charts, and some of the room of the large one in a low window. */
 .charts:has(.days:not([hidden])) .scroll { flex-basis: 130px; }
@@ -738,8 +738,19 @@ canvas { display: block; max-width: 100%; }
   .readout button { min-width: 0; color: var(--ink-2); }
   .readout button span { display: block; overflow: hidden; text-overflow: ellipsis; }
   .readout .state { display: inline-flex; align-items: center; gap: 8px; }
+  /* The days on the charts, between two buttons that lead to the days before and after. With all of the record on the charts there are none. */
+  .period { display: flex; align-items: center; gap: 2px; padding: 14px 20px 0; }
+  .period .seg { margin-right: auto; }
+  .period .tool { position: relative; width: 40px; height: 40px; border-radius: 99px; color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .period .tool::before { content: ""; position: absolute; inset: -4px; }
+  .period.all .tool { visibility: hidden; }
+  #to-date { justify-content: center; height: 40px; border-color: transparent; color: var(--ink); }
+  #to-date span { flex: none; }
   .scroll { overflow: visible; }
   .stage { margin-inline: 20px; }
+  /* A finger between a name and its value is on the charts. */
+  .names { pointer-events: none; }
+  .names button { pointer-events: auto; }
   .names > div { right: 0; justify-content: space-between; }
   .names .value { font-size: 15px; }
   .names .name { position: relative; }
@@ -866,16 +877,17 @@ canvas { display: block; max-width: 100%; }
   .about { padding: 4px 0 20px; }
   .about h2 { font-size: 20px; }
   .charts .card-h { padding: 12px 14px; }
+  .period { flex-wrap: wrap; justify-content: space-between; gap: 6px 0; padding: 12px 14px 0; }
+  .period .seg { display: flex; width: 100%; }
+  .period .seg button { flex: 1; padding: 0; }
+  #to-date { flex: 1; min-width: 0; padding-inline: 4px; }
+  #to-date span { flex: 0 1 auto; line-height: 1.25; white-space: normal; }
   .scroll { margin-top: 10px; }
   .stage { margin-inline: 14px; }
   .charts .key { margin: 4px 14px 0; gap: 0 16px; }
   .charts .key li { gap: 6px; }
   :is(.charts, .feed, .rows) .km:not(.suspect, .amount) { width: 13px; }
   .time { padding: 14px 14px 2px; }
-  .time-h { flex-wrap: wrap; gap: 14px 8px; }
-  .time .seg { order: 1; display: flex; width: 100%; }
-  .time .seg button { flex: 1; padding: 0; }
-  #to-date { width: 100%; height: 40px; }
   .acts { padding: 6px 14px 16px; }
   .acts .pill { flex: 1; justify-content: center; height: 40px; }
   .days-h { flex-wrap: wrap; padding: 12px 8px 8px 14px; }
@@ -941,6 +953,7 @@ canvas { display: block; max-width: 100%; }
 @media (max-width: 760px) and (max-height: 620px) { .calendar { --week: 36px; } }
 @media (max-width: 389px) {
   .tools a, .drop h3 a span { display: none; }
+  #to-date { gap: 6px; font-size: 13px; }
 }
 @media (max-width: 350px) {
   .brand span { display: none; }
